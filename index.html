@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSMAN</title>
+<style>
+body{font-family:Arial;background:#f2f4f7;margin:0;padding:18px}
+header{background:#172b4d;color:white;padding:20px;border-radius:10px}
+h2{margin:5px 0}
+input,select,button{padding:12px;margin:5px 0;width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:6px;font-size:16px}
+button{background:#1769aa;color:white;border:0;font-weight:bold}
+table{width:100%;background:white;margin-top:15px;border-collapse:collapse}
+td,th{padding:10px;border:1px solid #ddd;text-align:center}
+</style>
+</head>
+<body>
+<header>
+<h2>OSMAN 🫆</h2>
+<p>إدارة المستودعات والمخزون</p>
+</header>
+
+<h3>إضافة رول جديد</h3>
+<input id="num" placeholder="رقم الرولة">
+
+<select id="type">
+<option>ورق</option>
+<option>كرتون</option>
+<option>رول</option>
+<option>طبالي مقصوصة جاهزة</option>
+<option>نايلو شفاف (متلايز فضي)</option>
+<option>بروبيلين أبيض</option>
+</select>
+
+<input id="width" placeholder="قياس العرض">
+<input id="gsm" placeholder="الغراماج">
+<input id="weight" placeholder="الوزن">
+<input id="color" placeholder="اللون">
+<input id="location" placeholder="الموقع">
+<input id="note" placeholder="ملاحظة">
+
+<button onclick="addRoll()">حفظ البيانات</button>
+
+<h3>البحث في المخزون</h3>
+<input id="search" placeholder="ابحث برقم الرولة أو العرض أو الغراماج" oninput="show()">
+
+<table>
+<thead>
+<tr>
+<th>الرقم</th>
+<th>النوع</th>
+<th>العرض</th>
+<th>الغراماج</th>
+<th>الوزن</th>
+</tr>
+</thead>
+<tbody id="data"></tbody>
+</table>
+
+<script>
+let rolls=JSON.parse(localStorage.getItem("osman")||"[]");
+
+function addRoll(){
+let n=document.getElementById("num").value.trim();
+if(!n)return alert("أدخل رقم الرولة");
+if(rolls.some(r=>r.num===n))return alert("رقم الرولة موجود مسبقاً");
+
+rolls.push({
+num:n,
+type:document.getElementById("type").value,
+width:document.getElementById("width").value,
+gsm:document.getElementById("gsm").value,
+weight:document.getElementById("weight").value,
+color:document.getElementById("color").value,
+location:document.getElementById("location").value,
+note:document.getElementById("note").value
+});
+
+localStorage.setItem("osman",JSON.stringify(rolls));
+show();
+alert("تم الحفظ");
+document.querySelectorAll("input").forEach(x=>x.value="");
+}
+
+function show(){
+let q=document.getElementById("search").value.toLowerCase();
+let tbody=document.getElementById("data");
+tbody.innerHTML="";
+rolls.filter(r=>
+[r.num,r.width,r.gsm,r.color,r.type].join(" ").toLowerCase().includes(q)
+).forEach(r=>{
+tbody.innerHTML+=`<tr><td>${r.num}</td><td>${r.type}</td><td>${r.width}</td><td>${r.gsm}</td><td>${r.weight}</td></tr>`;
+});
+}
+show();
+</script>
+</body>
+</html>
