@@ -1,0 +1,10 @@
+{
+  "name": "OSMAN",
+  "short_name": "OSMAN",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#17365d",
+  "lang": "ar",
+  "dir": "rtl"
+}
