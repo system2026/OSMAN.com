@@ -1,45 +1,60 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#173b57">
+<link rel="manifest" href="./manifest.json">
 <title>OSMAN</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f3f5f7;color:#202b38;font-family:Arial,sans-serif}
 header{background:#173b57;color:white;padding:18px;text-align:center}
 header h2{margin:0}
-main{max-width:950px;margin:18px auto;padding:12px}
+main{max-width:1100px;margin:18px auto;padding:12px}
 .panel{background:white;padding:16px;border-radius:12px;margin-bottom:14px;box-shadow:0 2px 8px #0000000d}
 h3{margin-top:0}
 input,select,button{font:inherit;padding:11px;border:1px solid #ccd4dc;border-radius:7px;width:100%;margin:5px 0}
 button{background:#17618a;color:white;border:0;cursor:pointer}
 button.secondary{background:#647583}
 button.danger{background:#a93636}
+button:disabled{opacity:.5;cursor:not-allowed}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-table{width:100%;border-collapse:collapse;min-width:700px}
+table{width:100%;border-collapse:collapse;min-width:850px}
 th,td{padding:10px;border-bottom:1px solid #e5e9ed;text-align:center}
 th{background:#edf2f5}
 .table-wrap{overflow-x:auto}
 .small{font-size:13px;color:#63717d}
-.hidden{display:none}
+.hidden{display:none!important}
 .actions{display:flex;gap:5px}
 .actions button{min-width:65px}
 #message{padding:10px;color:#9b2929;white-space:pre-wrap}
-@media(max-width:550px){.grid{grid-template-columns:1fr}main{padding:8px}}
+.toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.statusline{padding:9px;border-radius:7px;background:#edf2f5;margin:8px 0;font-size:13px}
+.preview{max-height:300px;overflow:auto}
+.preview table{min-width:600px}
+@media(max-width:650px){.grid,.toolbar{grid-template-columns:1fr}main{padding:8px}}
+@media print{
+ body{background:#fff}
+ header{background:#fff;color:#000;padding:8px}
+ main{max-width:none;margin:0;padding:0}
+ #loginPanel,.no-print,#message{display:none!important}
+ .panel{box-shadow:none;border:0;padding:5px}
+ .table-wrap{overflow:visible}
+ table{min-width:0;font-size:10px}
+ th,td{padding:5px}
+}
 </style>
 </head>
 <body>
-
 <header>
 <h2>OSMAN 🫆</h2>
 <div>إدارة المخزون</div>
 </header>
 
 <main>
-
 <section class="panel" id="loginPanel">
 <h3>تسجيل الدخول</h3>
 <input id="email" type="email" placeholder="البريد الإلكتروني">
@@ -49,19 +64,17 @@ th{background:#edf2f5}
 </section>
 
 <section id="appPanel" class="hidden">
-
-<div class="panel">
+<div class="panel no-print">
 <div id="accountInfo"></div>
+<div id="connectionInfo" class="statusline">جارٍ فحص الاتصال...</div>
 <button class="secondary" onclick="logout()">تسجيل الخروج</button>
 </div>
 
-<div class="panel">
+<div class="panel no-print" id="editPanel">
 <h3 id="formTitle">إضافة رولة جديدة</h3>
 <input type="hidden" id="recordId">
-
 <div class="grid">
 <input id="serial" placeholder="رقم الرولة *">
-
 <select id="material">
 <option value="رول">رول</option>
 <option value="ورق">ورق</option>
@@ -70,7 +83,6 @@ th{background:#edf2f5}
 <option value="نايلو شفاف (متلايز فضي)">نايلو شفاف (متلايز فضي)</option>
 <option value="بروبيلين أبيض">بروبيلين أبيض</option>
 </select>
-
 <input id="color" placeholder="اللون">
 <input id="width" type="number" step="any" placeholder="قياس العرض">
 <input id="gsm" type="number" step="any" placeholder="الغراماج">
@@ -78,31 +90,25 @@ th{background:#edf2f5}
 <input id="length" type="number" step="any" placeholder="الطول">
 <input id="blanks" type="number" step="any" placeholder="عدد الفراغات">
 <input id="quantity" type="number" step="any" placeholder="الكمية">
-
 <select id="status">
 <option value="available">متوفر</option>
 <option value="reserved">رصيد / مرصّد</option>
 </select>
-
-<input id="note" placeholder="ملاحظة / الموقع">
+<input id="note" placeholder="ملاحظة">
 </div>
-
 <button onclick="saveRoll()">حفظ البيانات</button>
 <button class="secondary" onclick="clearForm()">إلغاء / تفريغ الحقول</button>
-<div class="small">الحقول ذات النجمة إلزامية.</div>
+<div class="small">الحقول ذات النجمة إلزامية. عند انقطاع الإنترنت تُحفظ التغييرات محلياً وتنتظر المزامنة.</div>
 </div>
 
 <div class="panel">
 <h3>البحث في المخزون</h3>
-
 <input id="search" placeholder="ابحث برقم الرولة أو العرض أو الغراماج أو اللون أو النوع" oninput="render()">
-
 <select id="statusFilter" onchange="render()">
 <option value="available">المخزون المتوفر</option>
 <option value="reserved">الرولات المرصّدة</option>
 <option value="all">كل الرولات</option>
 </select>
-
 <div id="countInfo" class="small"></div>
 <div id="totalWeight" class="small"></div>
 </div>
@@ -110,213 +116,200 @@ th{background:#edf2f5}
 <div class="panel">
 <div class="table-wrap">
 <table>
-<thead>
-<tr>
-<th>رقم الرولة</th>
-<th>النوع</th>
-<th>العرض</th>
-<th>الغراماج</th>
-<th>الوزن</th>
-<th>اللون</th>
-<th>ملاحظة</th>
-<th>الحالة</th>
-<th>الإجراء</th>
-</tr>
-</thead>
+<thead><tr>
+<th>رقم الرولة</th><th>النوع</th><th>العرض</th><th>الغراماج</th>
+<th>الوزن</th><th>اللون</th><th>ملاحظة</th><th>الحالة</th><th class="no-print">الإجراء</th>
+</tr></thead>
 <tbody id="rows"></tbody>
 </table>
 </div>
-
-<button class="secondary" onclick="exportCSV()">تصدير CSV</button>
+<div class="toolbar no-print">
+<button class="secondary" onclick="exportXLSX()">تصدير Excel</button>
+<button class="secondary" onclick="document.getElementById('excelFile').click()">استيراد Excel</button>
+<button class="secondary" onclick="printPDF()">تصدير PDF / طباعة</button>
+<button class="secondary" onclick="backupJSON()">نسخة احتياطية</button>
+<button class="secondary" onclick="document.getElementById('backupFile').click()">استعادة نسخة</button>
+<button class="secondary" onclick="syncNow()">مزامنة الآن</button>
 <button class="secondary" onclick="loadInventory()">تحديث المخزون</button>
 </div>
-
+<input class="hidden" id="excelFile" type="file" accept=".xlsx,.xls" onchange="readExcel(event)">
+<input class="hidden" id="backupFile" type="file" accept=".json,application/json" onchange="restoreBackup(event)">
+<div id="importPreview" class="hidden no-print"></div>
+</div>
 </section>
-
 <div id="message"></div>
 </main>
 
 <script>
 const SUPABASE_URL = "https://xwqyiawdujzjwjrjbhrx.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TowHf2SxNn6HLbuxPaxSqA_e89hTLqN";
+const ORGANIZATION_ID_DEFAULT = "f3f316b7-d891-40f6-997f-6d3ec0ab65e2";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+let currentUser=null, organizationId=null, userRole=null, inventory=[];
+let localDB=null, syncing=false, importRows=[];
 
-let currentUser = null;
-let organizationId = null;
-let userRole = null;
-let inventory = [];
-
-function msg(text){
- document.getElementById("message").textContent=text;
+function msg(text){document.getElementById("message").textContent=text||"";}
+function loginMsg(text){document.getElementById("loginMessage").textContent=text||"";}
+function isEditor(){return ["owner","admin","editor"].includes(userRole);}
+function canDelete(){return ["owner","admin"].includes(userRole);}
+function isNetworkError(error){
+ const s=String(error?.message||error||"").toLowerCase();
+ return !navigator.onLine || s.includes("fetch") || s.includes("network") || s.includes("failed to") || s.includes("load failed");
 }
+function uuid(){return crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16);});}
 
-function loginMsg(text){
- document.getElementById("loginMessage").textContent=text;
+function openLocalDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open("OSMAN_LOCAL_DB",1);
+  req.onupgradeneeded=()=>{
+   const d=req.result;
+   if(!d.objectStoreNames.contains("records"))d.createObjectStore("records",{keyPath:"id"});
+   if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta",{keyPath:"key"});
+   if(!d.objectStoreNames.contains("queue"))d.createObjectStore("queue",{keyPath:"qid",autoIncrement:true});
+  };
+  req.onsuccess=()=>{localDB=req.result;resolve(localDB);};
+  req.onerror=()=>reject(req.error);
+ });
 }
+function store(name,mode="readonly"){return localDB.transaction(name,mode).objectStore(name);}
+function idbGet(name,key){
+ return new Promise((resolve,reject)=>{const r=store(name).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+}
+function idbPut(name,value){
+ return new Promise((resolve,reject)=>{const r=store(name,"readwrite").put(value);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+}
+function idbAdd(name,value){
+ return new Promise((resolve,reject)=>{const r=store(name,"readwrite").add(value);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+}
+function idbAll(name){
+ return new Promise((resolve,reject)=>{const r=store(name).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});
+}
+function idbDelete(name,key){
+ return new Promise((resolve,reject)=>{const r=store(name,"readwrite").delete(key);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});
+}
+async function cacheProfile(){
+ await idbPut("meta",{key:"profile",userId:currentUser.id,email:currentUser.email,organizationId,role:userRole});
+}
+async function cachedProfile(){return await idbGet("meta","profile");}
+async function cacheInventory(){
+ const all=await idbAll("records");
+ const tx=localDB.transaction("records","readwrite"), os=tx.objectStore("records");
+ all.filter(r=>r.organization_id===organizationId).forEach(r=>os.delete(r.id));
+ inventory.forEach(r=>os.put(r));
+ return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+}
+async function readCachedInventory(){
+ const all=await idbAll("records");
+ return all.filter(r=>r.organization_id===organizationId);
+}
+async function queueChange(type,record,recordId){
+ await idbAdd("queue",{type,record:record||null,recordId:recordId||null,organizationId,createdAt:new Date().toISOString()});
+}
+async function pendingCount(){return (await idbAll("queue")).length;}
 
 async function login(){
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
-
- if(!email || !password){
-  loginMsg("أدخل البريد الإلكتروني وكلمة المرور");
-  return;
- }
-
+ const email=document.getElementById("email").value.trim(), password=document.getElementById("password").value;
+ if(!email||!password){loginMsg("أدخل البريد الإلكتروني وكلمة المرور");return;}
  loginMsg("جارٍ تسجيل الدخول...");
-
- const {data,error}=await db.auth.signInWithPassword({
-  email,password
- });
-
- if(error){
-  loginMsg("فشل الدخول: "+error.message);
-  return;
- }
-
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+ if(error){loginMsg("فشل الدخول: "+error.message);return;}
  await startApp(data.user);
 }
-
 async function startApp(user){
  currentUser=user;
-
- const {data:membership,error}=await db
-  .from("memberships")
-  .select("organization_id,role")
-  .eq("user_id",user.id)
-  .maybeSingle();
-
- if(error){
-  msg("تعذر قراءة العضوية: "+error.message);
-  return;
+ try{await openLocalDB();}catch(e){msg("تعذر فتح التخزين المحلي: "+e.message);return;}
+ let membership=null;
+ if(navigator.onLine){
+  const {data,error}=await db.from("memberships").select("organization_id,role").eq("user_id",user.id).maybeSingle();
+  if(!error&&data){
+   membership=data;
+   organizationId=data.organization_id;userRole=data.role;
+   await cacheProfile();
+  }
  }
-
  if(!membership){
-  msg("لا توجد عضوية مرتبطة بهذا الحساب.");
-  return;
+  const p=await cachedProfile();
+  if(p&&p.userId===user.id){organizationId=p.organizationId;userRole=p.role;}
+  else{
+   msg(navigator.onLine?"لا توجد عضوية مرتبطة بهذا الحساب.":"لا توجد بيانات دخول محفوظة لهذا الجهاز. سجّل الدخول مرة واحدة مع الإنترنت.");
+   return;
+  }
  }
-
- organizationId=membership.organization_id;
- userRole=membership.role;
-
  document.getElementById("loginPanel").classList.add("hidden");
  document.getElementById("appPanel").classList.remove("hidden");
-
- document.getElementById("accountInfo").textContent=
-  "الحساب: "+user.email+" | الصلاحية: "+userRole;
-
+ document.getElementById("accountInfo").textContent="الحساب: "+(user.email||"")+
+  " | الصلاحية: "+userRole+(navigator.onLine?"":" | وضع دون اتصال");
+ document.getElementById("editPanel").classList.toggle("hidden",!isEditor());
  await loadInventory();
+ updateConnection();
+ if(navigator.onLine)syncNow();
 }
-
 async function loadInventory(){
  if(!organizationId)return;
-
- msg("جارٍ تحميل المخزون...");
-
- const {data,error}=await db
-  .from("inventory")
-  .select("*")
-  .eq("organization_id",organizationId)
-  .order("created_at",{ascending:false});
-
- if(error){
-  msg("خطأ تحميل المخزون: "+error.message);
-  return;
+ if(navigator.onLine){
+  const {data,error}=await db.from("inventory").select("*").eq("organization_id",organizationId).order("created_at",{ascending:false});
+  if(!error){
+   inventory=data||[];
+   await cacheInventory();
+   msg("");
+   render();updateConnection();return;
+  }
+  if(!isNetworkError(error)){msg("خطأ تحميل المخزون: "+error.message);}
  }
-
- inventory=data||[];
- msg("");
- render();
+ inventory=await readCachedInventory();
+ render();updateConnection();
+ if(!navigator.onLine)msg("أنت دون اتصال. تُعرض آخر نسخة محفوظة على هذا الجهاز.");
 }
-
 function numberValue(id){
- const value=document.getElementById(id).value.trim();
- return value===""?null:Number(value);
+ const v=document.getElementById(id).value.trim();
+ return v===""?null:Number(v);
 }
-
 async function saveRoll(){
- if(!currentUser || !organizationId)return;
-
+ if(!currentUser||!organizationId||!isEditor()){msg("ليس لديك صلاحية الإضافة أو التعديل");return;}
  const serial=document.getElementById("serial").value.trim();
-
- if(!serial){
-  msg("أدخل رقم الرولة");
-  return;
- }
-
+ if(!serial){msg("أدخل رقم الرولة");return;}
  const recordId=document.getElementById("recordId").value;
-
- const duplicate=inventory.find(r=>
-  r.serial_number===serial && r.id!==recordId
- );
-
- if(duplicate){
-  msg("تحذير: رقم الرولة موجود مسبقاً!");
-  return;
+ if(inventory.some(r=>String(r.serial_number).trim()===serial&&r.id!==recordId)){
+  msg("تحذير: رقم الرولة موجود مسبقاً!");return;
  }
-
+ const old=inventory.find(r=>r.id===recordId);
  const record={
-  organization_id:organizationId,
-  serial_number:serial,
-  material:document.getElementById("material").value,
-  category:document.getElementById("material").value,
+  id:recordId||uuid(),organization_id:organizationId,serial_number:serial,
+  material:document.getElementById("material").value,category:document.getElementById("material").value,
   color:document.getElementById("color").value.trim()||null,
-  width:numberValue("width"),
-  gsm:numberValue("gsm"),
-  weight:numberValue("weight"),
-  length:numberValue("length"),
-  blanks:numberValue("blanks"),
-  quantity:numberValue("quantity"),
+  width:numberValue("width"),gsm:numberValue("gsm"),weight:numberValue("weight"),
+  length:numberValue("length"),blanks:numberValue("blanks"),quantity:numberValue("quantity"),
   note:document.getElementById("note").value.trim()||null,
   status:document.getElementById("status").value,
-  updated_by:currentUser.id
+  created_by:old?.created_by||currentUser.id,updated_by:currentUser.id,
+  created_at:old?.created_at||new Date().toISOString(),updated_at:new Date().toISOString()
  };
-
- let result;
-
- if(recordId){
-  result=await db.from("inventory")
-   .update(record)
-   .eq("id",recordId)
-   .eq("organization_id",organizationId);
- }else{
-  record.created_by=currentUser.id;
-  result=await db.from("inventory").insert(record);
+ if(navigator.onLine){
+  let result=recordId
+   ? await db.from("inventory").update(record).eq("id",recordId).eq("organization_id",organizationId)
+   : await db.from("inventory").insert(record);
+  if(!result.error){
+   msg("تم الحفظ بنجاح");clearForm();await loadInventory();return;
+  }
+  if(!isNetworkError(result.error)){msg("لم يتم الحفظ: "+result.error.message);return;}
  }
-
- if(result.error){
-  msg("لم يتم الحفظ: "+result.error.message);
-  return;
- }
-
- msg("تم الحفظ بنجاح");
- clearForm();
- await loadInventory();
+ await idbPut("records",record);
+ await queueChange("upsert",record);
+ inventory=await readCachedInventory();
+ msg("حُفظت البيانات على هذا الجهاز، وستتم مزامنتها عند عودة الإنترنت.");
+ clearForm();render();updateConnection();
 }
-
 function clearForm(){
  document.getElementById("recordId").value="";
-
- [
-  "serial","color","width","gsm","weight",
-  "length","blanks","quantity","note"
- ].forEach(id=>{
-  document.getElementById(id).value="";
- });
-
+ ["serial","color","width","gsm","weight","length","blanks","quantity","note"].forEach(id=>document.getElementById(id).value="");
  document.getElementById("material").value="رول";
  document.getElementById("status").value="available";
  document.getElementById("formTitle").textContent="إضافة رولة جديدة";
 }
-
 function editRoll(id){
- const r=inventory.find(x=>x.id===id);
- if(!r)return;
-
+ if(!isEditor()){msg("ليس لديك صلاحية التعديل");return;}
+ const r=inventory.find(x=>x.id===id);if(!r)return;
  document.getElementById("recordId").value=r.id;
  document.getElementById("serial").value=r.serial_number||"";
  document.getElementById("material").value=r.material||"رول";
@@ -329,150 +322,209 @@ function editRoll(id){
  document.getElementById("quantity").value=r.quantity??"";
  document.getElementById("note").value=r.note||"";
  document.getElementById("status").value=r.status||"available";
-
  document.getElementById("formTitle").textContent="تعديل بيانات الرولة";
-
  window.scrollTo({top:0,behavior:"smooth"});
 }
-
 async function deleteRoll(id){
- if(!["owner","admin"].includes(userRole)){
-  msg("ليس لديك صلاحية الحذف");
-  return;
- }
-
+ if(!canDelete()){msg("ليس لديك صلاحية الحذف");return;}
  if(!confirm("هل أنت متأكد من حذف هذه الرولة؟"))return;
-
- const {error}=await db.from("inventory")
-  .delete()
-  .eq("id",id)
-  .eq("organization_id",organizationId);
-
- if(error){
-  msg("تعذر الحذف: "+error.message);
-  return;
+ if(navigator.onLine){
+  const {error}=await db.from("inventory").delete().eq("id",id).eq("organization_id",organizationId);
+  if(!error){await idbDelete("records",id);msg("تم الحذف");await loadInventory();return;}
+  if(!isNetworkError(error)){msg("تعذر الحذف: "+error.message);return;}
  }
-
- msg("تم الحذف");
- await loadInventory();
+ await idbDelete("records",id);
+ await queueChange("delete",null,id);
+ inventory=await readCachedInventory();render();
+ msg("تم تسجيل الحذف محلياً، وسيُزامن عند عودة الإنترنت.");updateConnection();
 }
-
 function render(){
- const query=document.getElementById("search").value.trim().toLowerCase();
- const filter=document.getElementById("statusFilter").value;
-
+ const q=(document.getElementById("search")?.value||"").trim().toLowerCase();
+ const filter=document.getElementById("statusFilter")?.value||"all";
  const list=inventory.filter(r=>{
-  const statusMatch=filter==="all" ||
-   (r.status||"available")===filter;
-
-  const text=[
-   r.serial_number,r.material,r.category,
-   r.color,r.width,r.gsm,r.note
-  ].join(" ").toLowerCase();
-
-  return statusMatch && text.includes(query);
+  const statusMatch=filter==="all"||(r.status||"available")===filter;
+  const text=[r.serial_number,r.material,r.category,r.color,r.width,r.gsm,r.note].join(" ").toLowerCase();
+  return statusMatch&&text.includes(q);
  });
-
- document.getElementById("rows").innerHTML=list.map(r=>`
- <tr>
- <td>${safe(r.serial_number)}</td>
- <td>${safe(r.material||r.category)}</td>
- <td>${safe(r.width)}</td>
- <td>${safe(r.gsm)}</td>
- <td>${safe(r.weight)}</td>
- <td>${safe(r.color)}</td>
- <td>${safe(r.note)}</td>
+ document.getElementById("rows").innerHTML=list.map(r=>`<tr>
+ <td>${safe(r.serial_number)}</td><td>${safe(r.material||r.category)}</td>
+ <td>${safe(r.width)}</td><td>${safe(r.gsm)}</td><td>${safe(r.weight)}</td>
+ <td>${safe(r.color)}</td><td>${safe(r.note)}</td>
  <td>${r.status==="reserved"?"مرصّد":"متوفر"}</td>
- <td>
- <div class="actions">
- <button onclick="editRoll('${r.id}')">تعديل</button>
- ${["owner","admin"].includes(userRole)?
- `<button class="danger" onclick="deleteRoll('${r.id}')">حذف</button>`:""}
- </div>
- </td>
- </tr>
- `).join("");
-
- document.getElementById("countInfo").textContent=
-  "عدد النتائج: "+list.length;
-
- const total=list.reduce((sum,r)=>
-  sum+(Number(r.weight)||0),0);
-
- document.getElementById("totalWeight").textContent=
-  "مجموع الوزن: "+total.toLocaleString("en-US");
+ <td class="no-print"><div class="actions">
+ ${isEditor()?`<button onclick="editRoll('${r.id}')">تعديل</button>`:""}
+ ${canDelete()?`<button class="danger" onclick="deleteRoll('${r.id}')">حذف</button>`:""}
+ </div></td></tr>`).join("");
+ document.getElementById("countInfo").textContent="عدد النتائج: "+list.length;
+ const total=list.reduce((s,r)=>s+(Number(r.weight)||0),0);
+ document.getElementById("totalWeight").textContent="مجموع الوزن: "+total.toLocaleString("en-US");
 }
-
-function safe(value){
- return String(value??"").replace(/[&<>"']/g,c=>({
-  "&":"&amp;",
-  "<":"&lt;",
-  ">":"&gt;",
-  '"':"&quot;",
-  "'":"&#39;"
- })[c]);
+function safe(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function filteredRows(){
+ const f=document.getElementById("statusFilter").value;
+ return inventory.filter(r=>f==="all"||(r.status||"available")===f);
 }
-
-function exportCSV(){
- const filter=document.getElementById("statusFilter").value;
-
- const list=inventory.filter(r=>
-  filter==="all" || (r.status||"available")===filter
- );
-
- const columns=[
-  "serial_number","material","category","color",
-  "width","gsm","length","blanks","quantity",
-  "weight","note","status"
- ];
-
- const lines=[columns.join(",")];
-
- list.forEach(r=>{
-  lines.push(columns.map(k=>
-   '"'+String(r[k]??"").replace(/"/g,'""')+'"'
-  ).join(","));
- });
-
- const blob=new Blob(
-  ["\uFEFF"+lines.join("\n")],
-  {type:"text/csv;charset=utf-8"}
- );
-
- const url=URL.createObjectURL(blob);
- const a=document.createElement("a");
-
- a.href=url;
- a.download="OSMAN-inventory.csv";
- a.click();
-
- URL.revokeObjectURL(url);
+function exportXLSX(){
+ if(!window.XLSX){msg("مكتبة Excel غير متاحة. اتصل بالإنترنت ثم أعد المحاولة.");return;}
+ const cols=["serial_number","material","color","width","gsm","weight","length","blanks","quantity","note","status"];
+ const labels=["رقم الرولة","نوع المادة","اللون","قياس العرض","الغراماج","الوزن","الطول","عدد الفراغات","الكمية","ملاحظة","الحالة"];
+ const data=[labels,...filteredRows().map(r=>cols.map(k=>r[k]??""))];
+ const ws=XLSX.utils.aoa_to_sheet(data),wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,ws,"المخزون");
+ XLSX.writeFile(wb,"OSMAN-inventory.xlsx");
 }
+function printPDF(){window.print();}
 
+function backupJSON(){
+ const payload={app:"OSMAN",version:1,createdAt:new Date().toISOString(),organizationId,records:inventory};
+ downloadBlob(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),"OSMAN-backup.json");
+ msg("تم إنشاء نسخة احتياطية من البيانات المحمّلة على الجهاز.");
+}
+function downloadBlob(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+async function readExcel(event){
+ const file=event.target.files[0];if(!file)return;
+ if(!window.XLSX){msg("مكتبة Excel غير متاحة. اتصل بالإنترنت ثم أعد المحاولة.");return;}
+ try{
+  const bytes=await file.arrayBuffer(),wb=XLSX.read(bytes,{type:"array"});
+  const sheet=wb.Sheets[wb.SheetNames[0]],raw=XLSX.utils.sheet_to_json(sheet,{defval:""});
+  const aliases={
+   serial_number:["رقم الرولة","رقم الرول","رقم","serial_number","serial","roll number","roll no"],
+   material:["نوع المادة","المادة","النوع","material","category"],
+   color:["اللون","color"],width:["قياس العرض","العرض","width"],gsm:["الغراماج","جراماج","gsm"],
+   weight:["الوزن","weight"],length:["الطول","length"],blanks:["عدد الفراغات","الفراغات","blanks"],
+   quantity:["الكمية","quantity"],note:["ملاحظة","الموقع","note","location"],status:["الحالة","status"]
+  };
+  const normalized=s=>String(s).trim().toLowerCase().replace(/\s+/g," ");
+  const headers=raw.length?Object.keys(raw[0]):[];
+  const mapping={};
+  Object.keys(aliases).forEach(k=>{mapping[k]=headers.find(h=>aliases[k].map(normalized).includes(normalized(h)))||null;});
+  importRows=raw.map(row=>{
+   const get=k=>mapping[k]?row[mapping[k]]:"";
+   const val=k=>get(k)===""?null:get(k);
+   return {
+    id:uuid(),organization_id:organizationId,serial_number:String(get("serial_number")??"").trim(),
+    material:String(get("material")||"رول").trim(),category:String(get("material")||"رول").trim(),
+    color:val("color"),width:numOrNull(val("width")),gsm:numOrNull(val("gsm")),weight:numOrNull(val("weight")),
+    length:numOrNull(val("length")),blanks:numOrNull(val("blanks")),quantity:numOrNull(val("quantity")),
+    note:val("note"),status:String(get("status")||"available").toLowerCase()==="reserved"||String(get("status")).includes("مرص")?"reserved":"available",
+    created_by:currentUser.id,updated_by:currentUser.id,created_at:new Date().toISOString(),updated_at:new Date().toISOString()
+   };
+  });
+  const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));
+  let duplicates=0,missing=0;
+  importRows.forEach(r=>{if(!r.serial_number){missing++;return;}if(seen.has(r.serial_number)){duplicates++;}else seen.add(r.serial_number);});
+  const mapped=Object.entries(mapping).filter(([k,v])=>v).map(([k,v])=>k+" ← "+v).join("، ");
+  const valid=importRows.filter(r=>r.serial_number&&!inventory.some(x=>String(x.serial_number).trim()===r.serial_number));
+  document.getElementById("importPreview").classList.remove("hidden");
+  document.getElementById("importPreview").innerHTML=`
+   <h3>معاينة الاستيراد قبل الحفظ</h3>
+   <div class="small">الأعمدة المطابقة: ${safe(mapped||"لم يتم العثور على أعمدة")}</div>
+   <div class="statusline">صفوف الملف: ${importRows.length} | صالح للإضافة: ${valid.length} | أرقام مكررة: ${duplicates} | رقم مفقود: ${missing}</div>
+   <div class="preview"><table><thead><tr><th>رقم الرولة</th><th>النوع</th><th>العرض</th><th>الغراماج</th><th>الوزن</th></tr></thead>
+   <tbody>${importRows.slice(0,12).map(r=>`<tr><td>${safe(r.serial_number)}</td><td>${safe(r.material)}</td><td>${safe(r.width)}</td><td>${safe(r.gsm)}</td><td>${safe(r.weight)}</td></tr>`).join("")}</tbody></table></div>
+   <button onclick="confirmImport()">إضافة الصفوف الصالحة فقط</button>
+   <button class="secondary" onclick="cancelImport()">إلغاء الاستيراد</button>`;
+  event.target.value="";
+ }catch(e){msg("تعذرت قراءة ملف Excel: "+e.message);}
+}
+function numOrNull(v){if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(v);return Number.isFinite(n)?n:null;}
+function cancelImport(){importRows=[];document.getElementById("importPreview").classList.add("hidden");}
+async function confirmImport(){
+ if(!isEditor()){msg("ليس لديك صلاحية الاستيراد");return;}
+ const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));
+ const valid=importRows.filter(r=>r.serial_number&&!seen.has(r.serial_number)&&seen.add(r.serial_number));
+ if(!valid.length){msg("لا توجد صفوف صالحة للإضافة.");return;}
+ // تنزيل نسخة احتياطية قبل أي استيراد جماعي
+ backupJSON();
+ let added=0;
+ for(const r of valid){
+  if(navigator.onLine){
+   const {error}=await db.from("inventory").insert(r);
+   if(!error){added++;continue;}
+   if(!isNetworkError(error)){msg("توقف الاستيراد عند الرولة "+r.serial_number+": "+error.message);break;}
+  }
+  await idbPut("records",r);await queueChange("upsert",r);added++;
+ }
+ cancelImport();await loadInventory();
+ msg("تمت إضافة "+added+" رولة. إذا كان الجهاز دون اتصال فستبقى في انتظار المزامنة.");
+}
+async function restoreBackup(event){
+ const file=event.target.files[0];if(!file)return;
+ try{
+  const parsed=JSON.parse(await file.text());
+  if(parsed.app!=="OSMAN"||!Array.isArray(parsed.records)){msg("ملف النسخة الاحتياطية غير صالح.");return;}
+  if(parsed.organizationId&&parsed.organizationId!==organizationId){msg("هذه النسخة تخص مؤسسة مختلفة، لم يتم استيرادها.");return;}
+  if(!confirm("سيتم إضافة السجلات غير الموجودة فقط، ولن تُستبدل البيانات الحالية. متابعة؟"))return;
+  const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));let added=0;
+  backupJSON();
+  for(const source of parsed.records){
+   const serial=String(source.serial_number||"").trim();
+   if(!serial||seen.has(serial))continue;
+   seen.add(serial);
+   const r={...source,id:uuid(),organization_id:organizationId,created_by:currentUser.id,updated_by:currentUser.id,updated_at:new Date().toISOString()};
+   if(navigator.onLine){
+    const {error}=await db.from("inventory").insert(r);
+    if(!error){added++;continue;}
+    if(!isNetworkError(error)){msg("توقف الاسترداد: "+error.message);break;}
+   }
+   await idbPut("records",r);await queueChange("upsert",r);added++;
+  }
+  await loadInventory();msg("تمت استعادة "+added+" سجل جديد دون استبدال السجلات الموجودة.");
+ }catch(e){msg("تعذرت قراءة النسخة: "+e.message);}
+ event.target.value="";
+}
+async function syncNow(){
+ if(syncing||!navigator.onLine||!organizationId)return;
+ syncing=true;updateConnection();
+ try{
+  const q=(await idbAll("queue")).sort((a,b)=>a.qid-b.qid);
+  for(const item of q){
+   if(item.organizationId!==organizationId)continue;
+   let error=null;
+   if(item.type==="upsert"){
+    const result=await db.from("inventory").upsert(item.record,{onConflict:"id"});
+    error=result.error;
+   }else if(item.type==="delete"){
+    const result=await db.from("inventory").delete().eq("id",item.recordId).eq("organization_id",organizationId);
+    error=result.error;
+   }
+   if(error){if(!isNetworkError(error))msg("تعذرت مزامنة بعض التغييرات: "+error.message);break;}
+   await idbDelete("queue",item.qid);
+  }
+  const left=await pendingCount();
+  if(left===0){
+   const {data,error}=await db.from("inventory").select("*").eq("organization_id",organizationId).order("created_at",{ascending:false});
+   if(!error){inventory=data||[];await cacheInventory();render();msg("تمت المزامنة بنجاح.");}
+  }
+ }catch(e){msg("تعذرت المزامنة: "+e.message);}
+ finally{syncing=false;updateConnection();}
+}
+async function updateConnection(){
+ const el=document.getElementById("connectionInfo");if(!el)return;
+ const n=await pendingCount().catch(()=>0);
+ el.textContent=(navigator.onLine?"متصل بالإنترنت":"غير متصل بالإنترنت")+" | تغييرات بانتظار المزامنة: "+n;
+}
+window.addEventListener("online",()=>{updateConnection();syncNow();});
+window.addEventListener("offline",updateConnection);
 async function logout(){
+ if(!confirm("تسجيل الخروج من OSMAN؟"))return;
  await db.auth.signOut();
-
- currentUser=null;
- organizationId=null;
- inventory=[];
-
+ currentUser=null;organizationId=null;userRole=null;inventory=[];
  document.getElementById("appPanel").classList.add("hidden");
  document.getElementById("loginPanel").classList.remove("hidden");
-
- msg("");
- loginMsg("");
+ msg("");loginMsg("");
 }
-
-db.auth.getSession().then(({data,error})=>{
- if(error){
-  msg("تعذر التحقق من الجلسة: "+error.message);
-  return;
+(async()=>{
+ try{await openLocalDB();}catch(e){msg("التخزين المحلي غير متاح: "+e.message);}
+ if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(e=>console.warn("SW:",e)));
  }
-
- if(data.session){
-  startApp(data.session.user);
- }
-});
+ const {data,error}=await db.auth.getSession();
+ if(!error&&data.session)await startApp(data.session.user);
+})();
 </script>
 </body>
 </html>
