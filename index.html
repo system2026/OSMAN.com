@@ -5,95 +5,339 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OSMAN</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-body{font-family:Arial;background:#f2f4f7;margin:0;padding:18px}
-header{background:#172b4d;color:white;padding:20px;border-radius:10px}
-h2{margin:5px 0}
-input,select,button{padding:12px;margin:5px 0;width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:6px;font-size:16px}
-button{background:#1769aa;color:white;border:0;font-weight:bold}
-table{width:100%;background:white;margin-top:15px;border-collapse:collapse}
-td,th{padding:10px;border:1px solid #ddd;text-align:center}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f7;color:#202b38;font-family:Arial,sans-serif}
+header{background:#173b57;color:white;padding:18px;text-align:center}
+header h2{margin:0}
+main{max-width:950px;margin:18px auto;padding:12px}
+.panel{background:white;padding:16px;border-radius:12px;margin-bottom:14px;box-shadow:0 2px 8px #0000000d}
+h3{margin-top:0}
+input,select,button{font:inherit;padding:11px;border:1px solid #ccd4dc;border-radius:7px;width:100%;margin:5px 0}
+button{background:#17618a;color:white;border:0;cursor:pointer}
+button.secondary{background:#647583}
+button.danger{background:#a93636}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+table{width:100%;border-collapse:collapse;min-width:700px}
+th,td{padding:10px;border-bottom:1px solid #e5e9ed;text-align:center}
+th{background:#edf2f5}
+.table-wrap{overflow-x:auto}
+.small{font-size:13px;color:#63717d}
+.hidden{display:none}
+.actions{display:flex;gap:5px}
+.actions button{min-width:65px}
+#message{padding:10px;color:#9b2929;white-space:pre-wrap}
+@media(max-width:550px){.grid{grid-template-columns:1fr}main{padding:8px}}
 </style>
 </head>
 <body>
 <header>
 <h2>OSMAN 🫆</h2>
-<p>إدارة المستودعات والمخزون</p>
+<div>إدارة المخزون</div>
 </header>
 
-<h3>إضافة رول جديد</h3>
-<input id="num" placeholder="رقم الرولة">
+<main>
+<section class="panel" id="loginPanel">
+<h3>تسجيل الدخول</h3>
+<input id="email" type="email" placeholder="البريد الإلكتروني">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="login()">دخول</button>
+<div id="loginMessage"></div>
+</section>
 
-<select id="type">
-<option>ورق</option>
-<option>كرتون</option>
-<option>رول</option>
-<option>طبالي مقصوصة جاهزة</option>
-<option>نايلو شفاف (متلايز فضي)</option>
-<option>بروبيلين أبيض</option>
+<section id="appPanel" class="hidden">
+<div class="panel">
+<div id="accountInfo"></div>
+<button class="secondary" onclick="logout()">تسجيل الخروج</button>
+</div>
+
+<div class="panel">
+<h3 id="formTitle">إضافة رولة جديدة</h3>
+<input type="hidden" id="recordId">
+
+<div class="grid">
+<input id="serial" placeholder="رقم الرولة *">
+<select id="material">
+<option value="رول">رول</option>
+<option value="ورق">ورق</option>
+<option value="كرتون">كرتون</option>
+<option value="طبالي مقصوصة جاهزة">طبالي مقصوصة جاهزة</option>
+<option value="نايلو شفاف (متلايز فضي)">نايلو شفاف (متلايز فضي)</option>
+<option value="بروبيلين أبيض">بروبيلين أبيض</option>
 </select>
-
-<input id="width" placeholder="قياس العرض">
-<input id="gsm" placeholder="الغراماج">
-<input id="weight" placeholder="الوزن">
 <input id="color" placeholder="اللون">
-<input id="location" placeholder="الموقع">
-<input id="note" placeholder="ملاحظة">
+<input id="width" type="number" step="any" placeholder="قياس العرض">
+<input id="gsm" type="number" step="any" placeholder="الغراماج">
+<input id="weight" type="number" step="any" placeholder="الوزن">
+<input id="length" type="number" step="any" placeholder="الطول">
+<input id="blanks" type="number" step="any" placeholder="عدد الفراغات">
+<input id="quantity" type="number" step="any" placeholder="الكمية">
+<select id="status">
+<option value="active">متوفر</option>
+<option value="رصيد">رصيد / مرصّد</option>
+</select>
+<input id="note" placeholder="ملاحظة / الموقع">
+</div>
+<button onclick="saveRoll()">حفظ البيانات</button>
+<button class="secondary" onclick="clearForm()">إلغاء / تفريغ الحقول</button>
+<div class="small">الحقول ذات النجمة إلزامية.</div>
+</div>
 
-<button onclick="addRoll()">حفظ البيانات</button>
-
+<div class="panel">
 <h3>البحث في المخزون</h3>
-<input id="search" placeholder="ابحث برقم الرولة أو العرض أو الغراماج" oninput="show()">
+<input id="search" placeholder="ابحث برقم الرولة أو العرض أو الغراماج أو اللون أو النوع" oninput="render()">
+<select id="statusFilter" onchange="render()">
+<option value="active">المخزون المتوفر</option>
+<option value="رصيد">الرولات المرصّدة</option>
+<option value="all">كل الرولات</option>
+</select>
+<div id="countInfo" class="small"></div>
+<div id="totalWeight" class="small"></div>
+</div>
 
+<div class="panel">
+<div class="table-wrap">
 <table>
 <thead>
 <tr>
-<th>الرقم</th>
-<th>النوع</th>
-<th>العرض</th>
-<th>الغراماج</th>
-<th>الوزن</th>
+<th>رقم الرولة</th><th>النوع</th><th>العرض</th>
+<th>الغراماج</th><th>الوزن</th><th>اللون</th>
+<th>ملاحظة</th><th>الحالة</th><th>الإجراء</th>
 </tr>
 </thead>
-<tbody id="data"></tbody>
+<tbody id="rows"></tbody>
 </table>
+</div>
+<button class="secondary" onclick="exportCSV()">تصدير CSV</button>
+<button class="secondary" onclick="loadInventory()">تحديث المخزون</button>
+</div>
+</section>
+<div id="message"></div>
+</main>
 
 <script>
-let rolls=JSON.parse(localStorage.getItem("osman")||"[]");
+const SUPABASE_URL = "https://xwqyiawdujzjwjrjbhrx.supabase.co";
+const SUPABASE_KEY = "sb_publishable_TowHf2SxNn6HLbuxPaxSqA_e89hTLqN";
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-function addRoll(){
-let n=document.getElementById("num").value.trim();
-if(!n)return alert("أدخل رقم الرولة");
-if(rolls.some(r=>r.num===n))return alert("رقم الرولة موجود مسبقاً");
+let currentUser = null;
+let organizationId = null;
+let userRole = null;
+let inventory = [];
 
-rolls.push({
-num:n,
-type:document.getElementById("type").value,
-width:document.getElementById("width").value,
-gsm:document.getElementById("gsm").value,
-weight:document.getElementById("weight").value,
-color:document.getElementById("color").value,
-location:document.getElementById("location").value,
-note:document.getElementById("note").value
-});
-
-localStorage.setItem("osman",JSON.stringify(rolls));
-show();
-alert("تم الحفظ");
-document.querySelectorAll("input").forEach(x=>x.value="");
+function msg(text){
+ document.getElementById("message").textContent=text;
+}
+function loginMsg(text){
+ document.getElementById("loginMessage").textContent=text;
 }
 
-function show(){
-let q=document.getElementById("search").value.toLowerCase();
-let tbody=document.getElementById("data");
-tbody.innerHTML="";
-rolls.filter(r=>
-[r.num,r.width,r.gsm,r.color,r.type].join(" ").toLowerCase().includes(q)
-).forEach(r=>{
-tbody.innerHTML+=`<tr><td>${r.num}</td><td>${r.type}</td><td>${r.width}</td><td>${r.gsm}</td><td>${r.weight}</td></tr>`;
-});
+async function login(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ if(!email || !password){loginMsg("أدخل البريد وكلمة المرور");return;}
+ loginMsg("جارٍ تسجيل الدخول...");
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+ if(error){loginMsg(error.message);return;}
+ await startApp(data.user);
 }
-show();
+
+async function startApp(user){
+ currentUser=user;
+ const {data:membership,error}=await db
+  .from("memberships")
+  .select("organization_id,role")
+  .eq("user_id",user.id)
+  .maybeSingle();
+
+ if(error){msg("تعذر قراءة العضوية: "+error.message);return;}
+ if(!membership){msg("لا توجد عضوية مرتبطة بهذا الحساب.");return;}
+
+ organizationId=membership.organization_id;
+ userRole=membership.role;
+
+ document.getElementById("loginPanel").classList.add("hidden");
+ document.getElementById("appPanel").classList.remove("hidden");
+ document.getElementById("accountInfo").textContent=
+  "الحساب: "+user.email+" | الصلاحية: "+userRole;
+
+ await loadInventory();
+}
+
+async function loadInventory(){
+ if(!organizationId)return;
+ msg("جارٍ تحميل المخزون...");
+ const {data,error}=await db
+  .from("inventory")
+  .select("*")
+  .eq("organization_id",organizationId)
+  .order("created_at",{ascending:false});
+
+ if(error){msg("خطأ تحميل المخزون: "+error.message);return;}
+ inventory=data||[];
+ msg("");
+ render();
+}
+
+function numberValue(id){
+ const value=document.getElementById(id).value.trim();
+ return value===""?null:Number(value);
+}
+
+async function saveRoll(){
+ if(!currentUser || !organizationId)return;
+
+ const serial=document.getElementById("serial").value.trim();
+ if(!serial){msg("أدخل رقم الرولة");return;}
+
+ const recordId=document.getElementById("recordId").value;
+
+ let duplicate=inventory.find(r=>
+  r.serial_number===serial && r.id!==recordId
+ );
+ if(duplicate){msg("تحذير: رقم الرولة موجود مسبقاً!");return;}
+
+ const record={
+  organization_id:organizationId,
+  serial_number:serial,
+  material:document.getElementById("material").value,
+  category:document.getElementById("material").value,
+  color:document.getElementById("color").value.trim()||null,
+  width:numberValue("width"),
+  gsm:numberValue("gsm"),
+  weight:numberValue("weight"),
+  length:numberValue("length"),
+  blanks:numberValue("blanks"),
+  quantity:numberValue("quantity"),
+  note:document.getElementById("note").value.trim()||null,
+  status:document.getElementById("status").value,
+  updated_by:currentUser.id
+ };
+
+ let result;
+ if(recordId){
+  result=await db.from("inventory")
+   .update(record)
+   .eq("id",recordId)
+   .eq("organization_id",organizationId);
+ }else{
+  record.created_by=currentUser.id;
+  result=await db.from("inventory").insert(record);
+ }
+
+ if(result.error){
+  msg("لم يتم الحفظ: "+result.error.message);
+  return;
+ }
+
+ msg("تم الحفظ بنجاح");
+ clearForm();
+ await loadInventory();
+}
+
+function clearForm(){
+ document.getElementById("recordId").value="";
+ ["serial","color","width","gsm","weight","length","blanks","quantity","note"]
+ .forEach(id=>document.getElementById(id).value="");
+ document.getElementById("material").value="رول";
+ document.getElementById("status").value="active";
+ document.getElementById("formTitle").textContent="إضافة رولة جديدة";
+}
+
+function editRoll(id){
+ const r=inventory.find(x=>x.id===id);
+ if(!r)return;
+ document.getElementById("recordId").value=r.id;
+ document.getElementById("serial").value=r.serial_number||"";
+ document.getElementById("material").value=r.material||"رول";
+ document.getElementById("color").value=r.color||"";
+ document.getElementById("width").value=r.width??"";
+ document.getElementById("gsm").value=r.gsm??"";
+ document.getElementById("weight").value=r.weight??"";
+ document.getElementById("length").value=r.length??"";
+ document.getElementById("blanks").value=r.blanks??"";
+ document.getElementById("quantity").value=r.quantity??"";
+ document.getElementById("note").value=r.note||"";
+ document.getElementById("status").value=r.status||"active";
+ document.getElementById("formTitle").textContent="تعديل بيانات الرولة";
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+async function deleteRoll(id){
+ if(!["owner","admin"].includes(userRole)){
+  msg("ليس لديك صلاحية الحذف");return;
+ }
+ if(!confirm("هل أنت متأكد من حذف هذه الرولة؟"))return;
+ const {error}=await db.from("inventory")
+  .delete().eq("id",id).eq("organization_id",organizationId);
+ if(error){msg("تعذر الحذف: "+error.message);return;}
+ msg("تم الحذف");
+ await loadInventory();
+}
+
+function render(){
+ const query=document.getElementById("search").value.trim().toLowerCase();
+ const filter=document.getElementById("statusFilter").value;
+
+ const list=inventory.filter(r=>{
+  const statusMatch=filter==="all" || (r.status||"active")===filter;
+  const text=[r.serial_number,r.material,r.category,r.color,r.width,r.gsm,r.note]
+   .join(" ").toLowerCase();
+  return statusMatch && text.includes(query);
+ });
+
+ document.getElementById("rows").innerHTML=list.map(r=>`
+ <tr>
+ <td>${safe(r.serial_number)}</td>
+ <td>${safe(r.material||r.category)}</td>
+ <td>${safe(r.width)}</td>
+ <td>${safe(r.gsm)}</td>
+ <td>${safe(r.weight)}</td>
+ <td>${safe(r.color)}</td>
+ <td>${safe(r.note)}</td>
+ <td>${safe(r.status||"active")}</td>
+ <td><div class="actions">
+ <button onclick="editRoll('${r.id}')">تعديل</button>
+ ${["owner","admin"].includes(userRole)?`<button class="danger" onclick="deleteRoll('${r.id}')">حذف</button>`:""}
+ </div></td>
+ </tr>`).join("");
+
+ document.getElementById("countInfo").textContent="عدد النتائج: "+list.length;
+ const total=list.reduce((sum,r)=>sum+(Number(r.weight)||0),0);
+ document.getElementById("totalWeight").textContent="مجموع الوزن: "+total.toLocaleString("en-US");
+}
+
+function safe(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function exportCSV(){
+ const filter=document.getElementById("statusFilter").value;
+ const list=inventory.filter(r=>filter==="all"||(r.status||"active")===filter);
+ const columns=["serial_number","material","category","color","width","gsm","length","blanks","quantity","weight","note","status"];
+ const lines=[columns.join(",")];
+ list.forEach(r=>lines.push(columns.map(k=>'"'+String(r[k]??"").replace(/"/g,'""')+'"').join(",")));
+ const blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;a.download="OSMAN-inventory.csv";a.click();
+ URL.revokeObjectURL(url);
+}
+
+async function logout(){
+ await db.auth.signOut();
+ currentUser=null;organizationId=null;inventory=[];
+ document.getElementById("appPanel").classList.add("hidden");
+ document.getElementById("loginPanel").classList.remove("hidden");
+ msg("");
+}
+
+db.auth.getSession().then(({data})=>{
+ if(data.session)startApp(data.session.user);
+});
 </script>
 </body>
 </html>
