@@ -521,7 +521,7 @@ async function logout(){
 (async()=>{
  try{await openLocalDB();}catch(e){msg("التخزين المحلي غير متاح: "+e.message);return;}
  if("serviceWorker" in navigator){
-  window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(e=>console.warn("SW:",e)));
+  navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).catch(e=>console.warn("SW:",e));
  }
  // عند انقطاع الإنترنت لا نعتمد على تحميل مكتبة Supabase أو استعادة الجلسة عبر الشبكة.
  // نستخدم ملف الحساب المحفوظ محلياً ثم نعرض نسخة المخزون المحفوظة على الجهاز.
