@@ -1,41 +1,58 @@
 
-/* OSMAN Offline Service Worker */
-const CACHE_NAME = "osman-v3";
+/* OSMAN Offline Service Worker v4 */
+const CACHE_NAME = "osman-v4";
 
-const FILES = [
+const APP_SHELL = [
   "./",
   "./index.html",
-  "./manifest.json",
+  "./manifest.json"
+];
+
+const CDN_FILES = [
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
   "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
 ];
 
-self.addEventListener("install", event => {
+const absolute = (path) =>
+  new URL(path, self.registration.scope).href;
+
+self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    for (const file of FILES) {
+    for (const path of APP_SHELL) {
+      const url = absolute(path);
       try {
-        const response = await fetch(file);
+        const response = await fetch(url, { cache: "reload" });
         if (response.ok) {
-          await cache.put(file, response);
+          await cache.put(url, response.clone());
         }
-      } catch (e) {
-        // Continue installing if one file fails.
-      }
+      } catch (_) {}
+    }
+
+    for (const url of CDN_FILES) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) {
+          await cache.put(url, response.clone());
+        }
+      } catch (_) {}
     }
 
     await self.skipWaiting();
   })());
 });
 
-self.addEventListener("activate", event => {
+self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
 
     await Promise.all(
       keys
-        .filter(key => key.startsWith("osman-") && key !== CACHE_NAME)
+        .filter(key =>
+          key.startsWith("osman-") &&
+          key !== CACHE_NAME
+        )
         .map(key => caches.delete(key))
     );
 
@@ -43,33 +60,43 @@ self.addEventListener("activate", event => {
   })());
 });
 
-self.addEventListener("fetch", event => {
+self.addEventListener("fetch", (event) => {
   const request = event.request;
 
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
   const sameOrigin = url.origin === self.location.origin;
-  const cdn = url.hostname === "cdn.jsdelivr.net";
+  const isCDN = url.hostname === "cdn.jsdelivr.net";
 
-  if (!sameOrigin && !cdn) return;
+  if (!sameOrigin && !isCDN) return;
 
   if (sameOrigin && request.mode === "navigate") {
     event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+
       try {
         const response = await fetch(request);
 
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put("./index.html", response.clone());
+        if (response && response.ok) {
+          await cache.put(
+            absolute("./index.html"),
+            response.clone()
+          );
+          return response;
         }
+      } catch (_) {}
 
-        return response;
-      } catch (e) {
-        const cache = await caches.open(CACHE_NAME);
-        return await cache.match("./index.html") ||
-          new Response("OSMAN غير متاح", {status: 503});
-      }
+      return (
+        await cache.match(request) ||
+        await cache.match(absolute("./index.html")) ||
+        new Response("OSMAN غير متاح على هذا الجهاز بعد.", {
+          status: 503,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8"
+          }
+        })
+      );
     })());
 
     return;
@@ -84,13 +111,18 @@ self.addEventListener("fetch", event => {
     try {
       const response = await fetch(request);
 
-      if (response.ok) {
+      if (response && response.ok) {
         await cache.put(request, response.clone());
       }
 
       return response;
-    } catch (e) {
-      return new Response("المورد غير محفوظ", {status: 503});
+    } catch (_) {
+      return new Response("المورد غير محفوظ على هذا الجهاز.", {
+        status: 503,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8"
+        }
+      });
     }
   })());
 });
