@@ -144,7 +144,7 @@ th{background:#edf2f5}
 const SUPABASE_URL = "https://xwqyiawdujzjwjrjbhrx.supabase.co";
 const SUPABASE_KEY = "sb_publishable_TowHf2SxNn6HLbuxPaxSqA_e89hTLqN";
 const ORGANIZATION_ID_DEFAULT = "f3f316b7-d891-40f6-997f-6d3ec0ab65e2";
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const db = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
 let currentUser=null, organizationId=null, userRole=null, inventory=[];
 let localDB=null, syncing=false, importRows=[];
@@ -209,6 +209,7 @@ async function queueChange(type,record,recordId){
 async function pendingCount(){return (await idbAll("queue")).length;}
 
 async function login(){
+ if(!db){loginMsg("خدمة تسجيل الدخول غير متاحة حالياً. اتصل بالإنترنت ثم أعد المحاولة.");return;}
  const email=document.getElementById("email").value.trim(), password=document.getElementById("password").value;
  if(!email||!password){loginMsg("أدخل البريد الإلكتروني وكلمة المرور");return;}
  loginMsg("جارٍ تسجيل الدخول...");
@@ -220,7 +221,7 @@ async function startApp(user){
  currentUser=user;
  try{await openLocalDB();}catch(e){msg("تعذر فتح التخزين المحلي: "+e.message);return;}
  let membership=null;
- if(navigator.onLine){
+ if(navigator.onLine && db){
   const {data,error}=await db.from("memberships").select("organization_id,role").eq("user_id",user.id).maybeSingle();
   if(!error&&data){
    membership=data;
@@ -247,7 +248,7 @@ async function startApp(user){
 }
 async function loadInventory(){
  if(!organizationId)return;
- if(navigator.onLine){
+ if(navigator.onLine && db){
   const {data,error}=await db.from("inventory").select("*").eq("organization_id",organizationId).order("created_at",{ascending:false});
   if(!error){
    inventory=data||[];
@@ -285,7 +286,7 @@ async function saveRoll(){
   created_by:old?.created_by||currentUser.id,updated_by:currentUser.id,
   created_at:old?.created_at||new Date().toISOString(),updated_at:new Date().toISOString()
  };
- if(navigator.onLine){
+ if(navigator.onLine && db){
   let result=recordId
    ? await db.from("inventory").update(record).eq("id",recordId).eq("organization_id",organizationId)
    : await db.from("inventory").insert(record);
@@ -328,7 +329,7 @@ function editRoll(id){
 async function deleteRoll(id){
  if(!canDelete()){msg("ليس لديك صلاحية الحذف");return;}
  if(!confirm("هل أنت متأكد من حذف هذه الرولة؟"))return;
- if(navigator.onLine){
+ if(navigator.onLine && db){
   const {error}=await db.from("inventory").delete().eq("id",id).eq("organization_id",organizationId);
   if(!error){await idbDelete("records",id);msg("تم الحذف");await loadInventory();return;}
   if(!isNetworkError(error)){msg("تعذر الحذف: "+error.message);return;}
@@ -441,7 +442,7 @@ async function confirmImport(){
  backupJSON();
  let added=0;
  for(const r of valid){
-  if(navigator.onLine){
+  if(navigator.onLine && db){
    const {error}=await db.from("inventory").insert(r);
    if(!error){added++;continue;}
    if(!isNetworkError(error)){msg("توقف الاستيراد عند الرولة "+r.serial_number+": "+error.message);break;}
@@ -465,7 +466,7 @@ async function restoreBackup(event){
    if(!serial||seen.has(serial))continue;
    seen.add(serial);
    const r={...source,id:uuid(),organization_id:organizationId,created_by:currentUser.id,updated_by:currentUser.id,updated_at:new Date().toISOString()};
-   if(navigator.onLine){
+   if(navigator.onLine && db){
     const {error}=await db.from("inventory").insert(r);
     if(!error){added++;continue;}
     if(!isNetworkError(error)){msg("توقف الاسترداد: "+error.message);break;}
@@ -477,7 +478,7 @@ async function restoreBackup(event){
  event.target.value="";
 }
 async function syncNow(){
- if(syncing||!navigator.onLine||!organizationId)return;
+ if(syncing||!navigator.onLine||!organizationId||!db)return;
  syncing=true;updateConnection();
  try{
   const q=(await idbAll("queue")).sort((a,b)=>a.qid-b.qid);
@@ -511,19 +512,40 @@ window.addEventListener("online",()=>{updateConnection();syncNow();});
 window.addEventListener("offline",updateConnection);
 async function logout(){
  if(!confirm("تسجيل الخروج من OSMAN؟"))return;
- await db.auth.signOut();
+ if(db)await db.auth.signOut();
  currentUser=null;organizationId=null;userRole=null;inventory=[];
  document.getElementById("appPanel").classList.add("hidden");
  document.getElementById("loginPanel").classList.remove("hidden");
  msg("");loginMsg("");
 }
 (async()=>{
- try{await openLocalDB();}catch(e){msg("التخزين المحلي غير متاح: "+e.message);}
+ try{await openLocalDB();}catch(e){msg("التخزين المحلي غير متاح: "+e.message);return;}
  if("serviceWorker" in navigator){
   window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(e=>console.warn("SW:",e)));
  }
- const {data,error}=await db.auth.getSession();
- if(!error&&data.session)await startApp(data.session.user);
+ // عند انقطاع الإنترنت لا نعتمد على تحميل مكتبة Supabase أو استعادة الجلسة عبر الشبكة.
+ // نستخدم ملف الحساب المحفوظ محلياً ثم نعرض نسخة المخزون المحفوظة على الجهاز.
+ if(!navigator.onLine || !db){
+  const p=await cachedProfile();
+  if(p&&p.userId){
+   await startApp({id:p.userId,email:p.email||""});
+  }else{
+   document.getElementById("loginPanel").classList.remove("hidden");
+   loginMsg("يلزم تسجيل الدخول مرة واحدة مع الإنترنت على هذا الجهاز قبل استخدام وضع دون اتصال.");
+  }
+  return;
+ }
+ try{
+  const {data,error}=await db.auth.getSession();
+  if(!error&&data.session)await startApp(data.session.user);
+  else {
+   const p=await cachedProfile();
+   if(p&&p.userId)await startApp({id:p.userId,email:p.email||""});
+  }
+ }catch(e){
+  const p=await cachedProfile();
+  if(p&&p.userId)await startApp({id:p.userId,email:p.email||""});
+ }
 })();
 </script>
 </body>
