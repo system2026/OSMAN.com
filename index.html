@@ -60,6 +60,8 @@ th{background:#edf2f5}
 <input id="email" type="email" placeholder="البريد الإلكتروني">
 <input id="password" type="password" placeholder="كلمة المرور">
 <button onclick="login()">دخول</button>
+<button class="secondary" onclick="registerAccount()">إنشاء حساب موظف جديد</button>
+<div class="small">الحسابات الجديدة تحصل تلقائياً على صلاحية المشاهدة والبحث فقط.</div>
 <div id="loginMessage"></div>
 </section>
 
@@ -125,10 +127,10 @@ th{background:#edf2f5}
 </div>
 <div class="toolbar no-print">
 <button class="secondary" onclick="exportXLSX()">تصدير Excel</button>
-<button class="secondary" onclick="document.getElementById('excelFile').click()">استيراد Excel</button>
+<button class="secondary" id="importButton" onclick="document.getElementById('excelFile').click()">استيراد Excel</button>
 <button class="secondary" onclick="printPDF()">تصدير PDF / طباعة</button>
 <button class="secondary" onclick="backupJSON()">نسخة احتياطية</button>
-<button class="secondary" onclick="document.getElementById('backupFile').click()">استعادة نسخة</button>
+<button class="secondary" id="restoreButton" onclick="document.getElementById('backupFile').click()">استعادة نسخة</button>
 <button class="secondary" onclick="syncNow()">مزامنة الآن</button>
 <button class="secondary" onclick="loadInventory()">تحديث المخزون</button>
 </div>
@@ -151,8 +153,9 @@ let localDB=null, syncing=false, importRows=[];
 
 function msg(text){document.getElementById("message").textContent=text||"";}
 function loginMsg(text){document.getElementById("loginMessage").textContent=text||"";}
-function isEditor(){return ["owner","admin","editor"].includes(userRole);}
-function canDelete(){return ["owner","admin"].includes(userRole);}
+// المالك وحده يستطيع الإضافة والتعديل والحذف.
+function isEditor(){return userRole==="owner";}
+function canDelete(){return userRole==="owner";}
 function isNetworkError(error){
  const s=String(error?.message||error||"").toLowerCase();
  return !navigator.onLine || s.includes("fetch") || s.includes("network") || s.includes("failed to") || s.includes("load failed");
@@ -217,31 +220,54 @@ async function login(){
  if(error){loginMsg("فشل الدخول: "+error.message);return;}
  await startApp(data.user);
 }
+async function registerAccount(){
+ if(!db||!navigator.onLine){loginMsg("إنشاء الحساب يحتاج إلى اتصال بالإنترنت.");return;}
+ const email=document.getElementById("email").value.trim(), password=document.getElementById("password").value;
+ if(!email||!password){loginMsg("أدخل البريد الإلكتروني وكلمة المرور أولاً.");return;}
+ loginMsg("جارٍ إنشاء حساب الموظف...");
+ const {data,error}=await db.auth.signUp({email,password});
+ if(error){loginMsg("تعذر إنشاء الحساب: "+error.message);return;}
+ if(data.session&&data.user){
+  const {error:regError}=await db.rpc("osman_register_viewer");
+  if(regError){loginMsg("تم إنشاء الحساب، لكن تعذر ربطه بالمؤسسة: "+regError.message);return;}
+  loginMsg("تم إنشاء الحساب بصلاحية المشاهدة فقط.");
+  await startApp(data.user);
+ }else{
+  loginMsg("تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده، ثم ارجع إلى هنا وسجّل الدخول.");
+ }
+}
 async function startApp(user){
  currentUser=user;
  try{await openLocalDB();}catch(e){msg("تعذر فتح التخزين المحلي: "+e.message);return;}
  let membership=null;
  if(navigator.onLine && db){
-  const {data,error}=await db.from("memberships").select("organization_id,role").eq("user_id",user.id).maybeSingle();
-  if(!error&&data){
+  const {data,error}=await db.from("memberships").select("organization_id,role")
+   .eq("user_id",user.id).eq("organization_id",ORGANIZATION_ID_DEFAULT).maybeSingle();
+  if(error){msg("تعذر التحقق من صلاحية الحساب: "+error.message);return;}
+  if(data){
    membership=data;
-   organizationId=data.organization_id;userRole=data.role;
-   await cacheProfile();
+  }else{
+   const {data:registered,error:registerError}=await db.rpc("osman_register_viewer");
+   if(registerError){msg("لا يمكن ربط هذا الحساب بالمؤسسة: "+registerError.message);return;}
+   const row=Array.isArray(registered)?registered[0]:registered;
+   if(row&&row.organization_id===ORGANIZATION_ID_DEFAULT){membership=row;}
   }
+  if(membership){organizationId=membership.organization_id;userRole=membership.role;await cacheProfile();}
+ }else{
+  const p=await cachedProfile();
+  if(p&&p.userId===user.id){organizationId=p.organizationId;userRole=p.role;membership=p;}
  }
  if(!membership){
-  const p=await cachedProfile();
-  if(p&&p.userId===user.id){organizationId=p.organizationId;userRole=p.role;}
-  else{
-   msg(navigator.onLine?"لا توجد عضوية مرتبطة بهذا الحساب.":"لا توجد بيانات دخول محفوظة لهذا الجهاز. سجّل الدخول مرة واحدة مع الإنترنت.");
-   return;
-  }
+  msg(navigator.onLine?"لم يتم العثور على عضوية لهذا الحساب.":"لا توجد بيانات دخول محفوظة لهذا الحساب على هذا الجهاز. سجّل الدخول مرة واحدة مع الإنترنت.");
+  return;
  }
  document.getElementById("loginPanel").classList.add("hidden");
  document.getElementById("appPanel").classList.remove("hidden");
- document.getElementById("accountInfo").textContent="الحساب: "+(user.email||"")+
-  " | الصلاحية: "+userRole+(navigator.onLine?"":" | وضع دون اتصال");
+ document.getElementById("accountInfo").textContent="الحساب: "+(user.email||"")+ 
+  " | الصلاحية: "+(userRole==="owner"?"مالك":"مشاهدة فقط")+(navigator.onLine?"":" | وضع دون اتصال");
  document.getElementById("editPanel").classList.toggle("hidden",!isEditor());
+ document.getElementById("importButton").classList.toggle("hidden",!isEditor());
+ document.getElementById("restoreButton").classList.toggle("hidden",!isEditor());
  await loadInventory();
  updateConnection();
  if(navigator.onLine)syncNow();
@@ -453,6 +479,7 @@ async function confirmImport(){
  msg("تمت إضافة "+added+" رولة. إذا كان الجهاز دون اتصال فستبقى في انتظار المزامنة.");
 }
 async function restoreBackup(event){
+ if(!isEditor()){msg("ليس لديك صلاحية استعادة البيانات");event.target.value="";return;}
  const file=event.target.files[0];if(!file)return;
  try{
   const parsed=JSON.parse(await file.text());
