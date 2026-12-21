@@ -225,7 +225,11 @@ async function registerAccount(){
  const email=document.getElementById("email").value.trim(), password=document.getElementById("password").value;
  if(!email||!password){loginMsg("أدخل البريد الإلكتروني وكلمة المرور أولاً.");return;}
  loginMsg("جارٍ إنشاء حساب الموظف...");
- const {data,error}=await db.auth.signUp({email,password});
+ const {data,error}=await db.auth.signUp({
+  email,
+  password,
+  options:{emailRedirectTo:"https://system2026.github.io/OSMAN.com/"}
+ });
  if(error){loginMsg("تعذر إنشاء الحساب: "+error.message);return;}
  if(data.session&&data.user){
   const {error:regError}=await db.rpc("osman_register_viewer");
