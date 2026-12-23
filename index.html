@@ -92,10 +92,9 @@ th{background:#edf2f5}
 </select>
 <input id="color" placeholder="اللون">
 <input id="width" type="number" step="any" placeholder="قياس العرض">
+<input id="length" type="number" step="any" placeholder="الطول">
 <input id="gsm" type="number" step="any" placeholder="الغراماج">
 <input id="weight" type="number" step="any" placeholder="الوزن">
-<input id="length" type="number" step="any" placeholder="الطول">
-<input id="blanks" type="number" step="any" placeholder="عدد الفراغات">
 <input id="quantity" type="number" step="any" placeholder="الكمية">
 <select id="status">
 <option value="available">متوفر</option>
@@ -325,7 +324,7 @@ async function saveRoll(){
   material:document.getElementById("material").value,category:document.getElementById("material").value,
   color:document.getElementById("color").value.trim()||null,
   width:numberValue("width"),gsm:numberValue("gsm"),weight:numberValue("weight"),
-  length:numberValue("length"),blanks:numberValue("blanks"),quantity:numberValue("quantity"),
+  length:numberValue("length"),quantity:numberValue("quantity"),
   note:document.getElementById("note").value.trim()||null,
   status:document.getElementById("status").value,
   created_by:old?.created_by||currentUser.id,updated_by:currentUser.id,
@@ -348,7 +347,7 @@ async function saveRoll(){
 }
 function clearForm(){
  document.getElementById("recordId").value="";
- ["serial","color","width","gsm","weight","length","blanks","quantity","note"].forEach(id=>document.getElementById(id).value="");
+ ["serial","color","width","gsm","weight","length","quantity","note"].forEach(id=>document.getElementById(id).value="");
  document.getElementById("material").value="رول";
  document.getElementById("status").value="available";
  document.getElementById("formTitle").textContent="إضافة رولة جديدة";
@@ -361,10 +360,9 @@ function editRoll(id){
  document.getElementById("material").value=r.material||"رول";
  document.getElementById("color").value=r.color||"";
  document.getElementById("width").value=r.width??"";
+ document.getElementById("length").value=r.length??"";
  document.getElementById("gsm").value=r.gsm??"";
  document.getElementById("weight").value=r.weight??"";
- document.getElementById("length").value=r.length??"";
- document.getElementById("blanks").value=r.blanks??"";
  document.getElementById("quantity").value=r.quantity??"";
  document.getElementById("note").value=r.note||"";
  document.getElementById("status").value=r.status||"available";
@@ -433,9 +431,8 @@ function filteredRows(){
 }
 function exportXLSX(){
  if(!window.XLSX){msg("مكتبة Excel غير متاحة. اتصل بالإنترنت ثم أعد المحاولة.");return;}
- const cols=["serial_number","material","color","width","gsm","weight","length","blanks","quantity","note","status"];
- const labels=["رقم الرولة","نوع المادة","اللون","قياس العرض","الغراماج","الوزن","الطول","عدد الفراغات","الكمية","ملاحظة","الحالة"];
- const data=[labels,...filteredRows().map(r=>cols.map(k=>r[k]??""))];
+ const labels=["رقم الرولة","نوع المادة","اللون","قياس العرض","الغراماج","الوزن","الطول","الكمية","ملاحظة","الحالة"];
+ const data=[labels,...filteredRows().map(r=>[r.serial_number,r.material,r.color,r.width,r.gsm,r.weight,r.length,r.quantity,r.note,r.status])];
  const ws=XLSX.utils.aoa_to_sheet(data),wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,ws,"المخزون");
  XLSX.writeFile(wb,"OSMAN-inventory.xlsx");
@@ -461,7 +458,7 @@ async function readExcel(event){
    serial_number:["رقم الرولة","رقم الرول","رقم","serial_number","serial","roll number","roll no"],
    material:["نوع المادة","المادة","النوع","material","category"],
    color:["اللون","color"],width:["قياس العرض","العرض","width"],gsm:["الغراماج","جراماج","gsm"],
-   weight:["الوزن","weight"],length:["الطول","length"],blanks:["عدد الفراغات","الفراغات","blanks"],
+   weight:["الوزن","weight"],length:["الطول","length"],
    quantity:["الكمية","quantity"],note:["ملاحظة","الموقع","note","location"],status:["الحالة","status"]
   };
   const normalized=s=>String(s).trim().toLowerCase().replace(/\s+/g," ");
@@ -475,7 +472,7 @@ async function readExcel(event){
     id:uuid(),organization_id:organizationId,serial_number:String(get("serial_number")??"").trim(),
     material:String(get("material")||"رول").trim(),category:String(get("material")||"رول").trim(),
     color:val("color"),width:numOrNull(val("width")),gsm:numOrNull(val("gsm")),weight:numOrNull(val("weight")),
-    length:numOrNull(val("length")),blanks:numOrNull(val("blanks")),quantity:numOrNull(val("quantity")),
+    length:numOrNull(val("length")),quantity:numOrNull(val("quantity")),
     note:val("note"),status:String(get("status")||"available").toLowerCase()==="reserved"||String(get("status")).includes("مرص")?"reserved":"available",
     created_by:currentUser.id,updated_by:currentUser.id,created_at:new Date().toISOString(),updated_at:new Date().toISOString()
    };
@@ -498,7 +495,6 @@ async function readExcel(event){
  }catch(e){msg("تعذرت قراءة ملف Excel: "+e.message);}
 }
 function numOrNull(v){if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(v);return Number.isFinite(n)?n:null;}
-function cancelImport(){importRows=[];document.getElementById("importPreview").classList.add("hidden");}
 async function confirmImport(){
  if(!isEditor()){msg("ليس لديك صلاحية الاستيراد");return;}
  const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));
