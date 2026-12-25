@@ -37,20 +37,23 @@ th{background:#edf2f5}
 .filter-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .filter-buttons button{margin:3px 0}
 .filter-buttons button.active{background:#173b57;outline:2px solid #9bb7ca}
-/* ألوان حقول OSMAN */
-/* البحث العام */
-#search{background-color:#dceefa !important;border:1px solid #91bad8 !important;color:#20394d !important}
-#search::placeholder{color:#49677e !important;opacity:1}
-/* حقول إضافة الرولة: رقم الرولة واللون والكمية - أزرق أوضح */
-#serial,#color,#quantity{background-color:#cfe5f5 !important;border:1px solid #83b5d8 !important;color:#18364d !important}
-#serial::placeholder,#color::placeholder,#quantity::placeholder{color:#3f6078 !important;opacity:1}
-/* فلاتر العرض والغراماج - أخضر موحد */
-#widthFilter,#gsmFilter{background-color:#dcefd8 !important;border:1px solid #a8c99e !important;color:#263d25 !important}
-#widthFilter::placeholder,#gsmFilter::placeholder{color:#4f704a !important;opacity:1}
-/* القياس والغراماج والوزن في نموذج الإضافة */
-#measurement,#gsm,#weight{background-color:#f0eafa !important;border:1px solid #d0c0e5 !important;color:#302943 !important}
-#measurement::placeholder,#gsm::placeholder,#weight::placeholder{color:#6e6280 !important;opacity:1}
-#search:focus,#serial:focus,#color:focus,#quantity:focus,#widthFilter:focus,#gsmFilter:focus,#measurement:focus,#gsm:focus,#weight:focus{outline:2px solid #7fa9c7 !important;outline-offset:1px}
+/* ألوان خانات إضافة الرولة: أزرق موحّد وأغمق قليلاً */
+#serial,#material,#color,#measurement,#gsm,#weight,#quantity,#status,#note{
+ background-color:#c9e2f5 !important;
+ border:1px solid #82b6dc !important;
+ color:#173b57 !important;
+}
+#serial::placeholder,#color::placeholder,#measurement::placeholder,#gsm::placeholder,#weight::placeholder,#quantity::placeholder,#note::placeholder{
+ color:#365c78 !important;opacity:1
+}
+#material,#status{color:#173b57 !important}
+/* البحث بلون أزرق فاتح مستقل */
+#search{background-color:#e5f2fb !important;border:1px solid #a9cfe8 !important;color:#243746 !important}
+#search::placeholder{color:#536f83 !important;opacity:1}
+/* فلتر العرض والغراماج بالأخضر الموحد */
+#widthFilter,#gsmFilter{background-color:#d9ebd5 !important;border:1px solid #9fc795 !important;color:#263b2b !important}
+#widthFilter::placeholder,#gsmFilter::placeholder{color:#456642 !important;opacity:1}
+#serial:focus,#material:focus,#color:focus,#measurement:focus,#gsm:focus,#weight:focus,#quantity:focus,#status:focus,#note:focus,#widthFilter:focus,#gsmFilter:focus{outline:2px solid #6c9fc3 !important;outline-offset:1px}
 @media(max-width:650px){.filter-grid,.filter-buttons{grid-template-columns:1fr}}
 .preview{max-height:300px;overflow:auto}
 .preview table{min-width:600px}
