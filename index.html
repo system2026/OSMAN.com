@@ -451,57 +451,80 @@ async function readExcel(event){
  if(!window.XLSX){msg("مكتبة Excel غير متاحة. اتصل بالإنترنت ثم أعد المحاولة.");return;}
  try{
   const bytes=await file.arrayBuffer(),wb=XLSX.read(bytes,{type:"array"});
-  const sheet=wb.Sheets[wb.SheetNames[0]],raw=XLSX.utils.sheet_to_json(sheet,{defval:""});
+  const sheet=wb.Sheets[wb.SheetNames[0]],raw=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
   const aliases={
    serial_number:["رقم الرولة","رقم الرول","الرولة","الرول","رقم","serial_number","serial","roll number","roll no"],
-   material:["نوع المادة","نوع مادة","المادة","النوع","material","category"],
-   color:["اللون","color"],measurement:["القياس","قياس","measurement","size"],width:["قياس العرض","العرض","width"],gsm:["الغراماج","جراماج","gsm"],
+   material:["نوع المادة","نوع مادة","المادة","النوع","الصنف","material","category","item"],
+   color:["اللون","color"],measurement:["القياس","قياس","measurement","size"],width:["قياس العرض","العرض","width"],gsm:["الغراماج","جراماج","غرامة","gsm"],
    weight:["الوزن","وزن","weight"],length:["الطول","length"],
    section:["القسم","الاقسام","قسم","section","shelf","storage section"],
    shelf_row:["الصف","رقم الصف","صف","row","shelf row","row number"],
    quantity:["الكمية","العدد","quantity"],note:["ملاحظة","ملاحضة","الملاحظات","الموقع","note","location"],status:["الحالة","status"]
   };
-  const normalized=s=>String(s).trim().toLowerCase().replace(/\s+/g," ");
+  const normalized=s=>String(s??"").trim().toLowerCase().replace(/[\u0640]/g,"").replace(/\s+/g," ");
   const headers=raw.length?Object.keys(raw[0]):[];
   const mapping={};
   Object.keys(aliases).forEach(k=>{mapping[k]=headers.find(h=>aliases[k].some(a=>normalized(a)===normalized(h)))||null;});
+  const cell=(row,k)=>mapping[k]===null?"":row[mapping[k]];
+  const textVal=v=>String(v??"").trim();
+  const addNote=(arr,v)=>{const t=textVal(v);if(t&&!arr.includes(t))arr.push(t);};
   importRows=raw.map(row=>{
-   const get=k=>mapping[k]?row[mapping[k]]:"";
-   const val=k=>get(k)===""?null:get(k);
-   const measured=splitMeasurement(val("measurement"));
-   const section=String(val("section")??"").trim();
-   const shelfRow=String(val("shelf_row")??"").trim();
-   const location=[section,shelfRow].filter(Boolean).join("/");
-   const existingNote=String(val("note")??"").trim();
-   const combinedNote=[location,existingNote].filter(Boolean).join(location&&existingNote?" - ":"");
+   const serial=textVal(cell(row,"serial_number"));
+   const material=textVal(cell(row,"material"));
+   const section=textVal(cell(row,"section")),shelfRow=textVal(cell(row,"shelf_row"));
+   const notes=[];
+   if(section)addNote(notes,section+(shelfRow?"/"+shelfRow:""));
+   else if(shelfRow)addNote(notes,"صف "+shelfRow);
+   addNote(notes,cell(row,"note"));
+   const measurement=textVal(cell(row,"measurement"));
+   const measured=splitMeasurement(measurement);
+   let width=measured?measured.width:numOrNull(cell(row,"width"));
+   let length=measured?measured.length:numOrNull(cell(row,"length"));
+   if(measurement&&!measured){
+    const simple=numOrNull(measurement);
+    if(simple!==null)width=simple;
+    else addNote(notes,"القياس: "+measurement);
+   }
+   const rawWeight=textVal(cell(row,"weight"));
+   const reservedText=/رصيد|مرصّد|مرصد|محجوز/i.test(rawWeight+" "+textVal(cell(row,"status")));
+   let weight=null;
+   if(rawWeight&&!reservedText){
+    const m=rawWeight.match(/^\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:(?:k\s*\.?\s*g\.?|kg|كغ|كجم))?\s*$/i);
+    if(m){const candidate=Number(m[1].replace(",","."));if(Number.isFinite(candidate)&&String(candidate)!==serial)weight=candidate;else if(String(candidate)===serial)addNote(notes,"قيمة الوزن في الملف تطابق رقم الرولة؛ لم تُسجل كوزن");}
+    else addNote(notes,"بيان الوزن: "+rawWeight);
+   }
+   const statusText=textVal(cell(row,"status"));
    return {
-    id:uuid(),organization_id:organizationId,serial_number:String(get("serial_number")??"").trim(),
-    material:String(get("material")||"رول").trim(),category:String(get("material")||"رول").trim(),
-    color:val("color"),width:measured?measured.width:numOrNull(val("width")),gsm:numOrNull(val("gsm")),weight:numOrNull(val("weight")),
-    length:measured?measured.length:numOrNull(val("length")),quantity:numOrNull(val("quantity")),
-    note:combinedNote,status:String(get("status")||"available").toLowerCase()==="reserved"||String(get("status")).includes("مرص")?"reserved":"available",
+    id:uuid(),organization_id:organizationId,serial_number:serial,
+    material:material||null,category:material||null,
+    color:textVal(cell(row,"color"))||null,width,gsm:numOrNull(cell(row,"gsm")),weight,
+    length,quantity:numOrNull(cell(row,"quantity")),note:notes.join(" - ")||null,
+    status:reservedText||/reserved|مرص/i.test(statusText)?"reserved":"available",
     created_by:currentUser.id,updated_by:currentUser.id,created_at:new Date().toISOString(),updated_at:new Date().toISOString()
    };
+  }).filter(r=>r.serial_number||r.material||r.note||r.width!==null||r.gsm!==null||r.weight!==null);
+  const existing=new Set(inventory.map(r=>String(r.serial_number).trim()));
+  const seenFile=new Set();let duplicates=0,missing=0,validCount=0,reservedCount=0;
+  importRows.forEach(r=>{
+   if(!r.serial_number){missing++;return;}
+   if(existing.has(r.serial_number)||seenFile.has(r.serial_number)){duplicates++;return;}
+   seenFile.add(r.serial_number);validCount++;if(r.status==="reserved")reservedCount++;
   });
-  const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));
-  let duplicates=0,missing=0;
-  importRows.forEach(r=>{if(!r.serial_number){missing++;return;}if(seen.has(r.serial_number)){duplicates++;}else seen.add(r.serial_number);});
   const mapped=Object.entries(mapping).filter(([k,v])=>v).map(([k,v])=>k+" ← "+v).join("، ");
-  const valid=importRows.filter(r=>r.serial_number&&!inventory.some(x=>String(x.serial_number).trim()===r.serial_number));
   document.getElementById("importPreview").classList.remove("hidden");
   document.getElementById("importPreview").innerHTML=`
    <h3>معاينة الاستيراد قبل الحفظ</h3>
    <div class="small">الأعمدة المطابقة: ${safe(mapped||"لم يتم العثور على أعمدة")}</div>
-   <div class="statusline">صفوف الملف: ${importRows.length} | صالح للإضافة: ${valid.length} | أرقام مكررة: ${duplicates} | رقم مفقود: ${missing}</div>
-   <div class="small">تم دمج القسم والصف في الملاحظة تلقائياً بالصيغة: القسم/الصف، مع الإبقاء على أي ملاحظة مكتوبة.</div>
+   <div class="statusline">صفوف مقروءة: ${importRows.length} | صالح للإضافة: ${validCount} | مكررة/موجودة: ${duplicates} | رقم مفقود: ${missing} | مرصّدة: ${reservedCount}</div>
+   <div class="small">يُدمج القسم والصف في الملاحظة مثل a5/60. إذا كان الصف فارغاً يُحفظ القسم وحده. القياس غير الرقمي مثل 180/65 يُحفظ كاملاً في الملاحظة.</div>
    <div class="preview"><table><thead><tr><th>رقم الرولة</th><th>النوع</th><th>القياس</th><th>الغراماج</th><th>الوزن</th><th>ملاحظة</th></tr></thead>
-   <tbody>${importRows.slice(0,12).map(r=>`<tr><td>${safe(r.serial_number)}</td><td>${safe(r.material)}</td><td>${safe([r.width,r.length].filter(v=>v!==null&&v!==undefined&&v!=="").join(" × "))}</td><td>${safe(r.gsm)}</td><td>${safe(r.weight)}</td><td>${safe(r.note)}</td></tr>`).join("")}</tbody></table></div>
+   <tbody>${importRows.slice(0,15).map(r=>`<tr><td>${safe(r.serial_number)}</td><td>${safe(r.material)}</td><td>${safe([r.width,r.length].filter(v=>v!==null&&v!==undefined&&v!=="").join(" × ")||"")}</td><td>${safe(r.gsm)}</td><td>${safe(r.weight)}</td><td>${safe(r.note)}</td></tr>`).join("")}</tbody></table></div>
    <button onclick="confirmImport()">إضافة الصفوف الصالحة فقط</button>
    <button class="secondary" onclick="cancelImport()">إلغاء الاستيراد</button>`;
   event.target.value="";
  }catch(e){msg("تعذرت قراءة ملف Excel: "+e.message);}
 }
-function numOrNull(v){if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(v);return Number.isFinite(n)?n:null;}
+function numOrNull(v){if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(String(v).trim().replace(",","."));return Number.isFinite(n)?n:null;}
 function splitMeasurement(v){
  if(v===null||v===undefined||String(v).trim()==="")return null;
  const parts=String(v).trim().replace(/[×✕*]/g,"x").split(/\s*x\s*/i);
@@ -516,19 +539,42 @@ async function confirmImport(){
  const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));
  const valid=importRows.filter(r=>r.serial_number&&!seen.has(r.serial_number)&&seen.add(r.serial_number));
  if(!valid.length){msg("لا توجد صفوف صالحة للإضافة.");return;}
- // تنزيل نسخة احتياطية قبل أي استيراد جماعي
+ if(!confirm("سيتم إضافة "+valid.length+" رولة غير موجودة فقط، دون استبدال أي سجل حالي. سيتم إنشاء نسخة احتياطية أولاً. متابعة؟"))return;
  backupJSON();
- let added=0;
- for(const r of valid){
-  if(navigator.onLine && db){
-   const {error}=await db.from("inventory").insert(r);
-   if(!error){added++;continue;}
-   if(!isNetworkError(error)){msg("توقف الاستيراد عند الرولة "+r.serial_number+": "+error.message);break;}
+ let added=0,failed=[];
+ const batchSize=30;
+ for(let i=0;i<valid.length;i+=batchSize){
+  const batch=valid.slice(i,i+batchSize);
+  if(!navigator.onLine||!db){
+   for(const r of batch){await idbPut("records",r);await queueChange("upsert",r);added++;}
+   continue;
   }
-  await idbPut("records",r);await queueChange("upsert",r);added++;
+  let result=await db.from("inventory").insert(batch);
+  if(!result.error){added+=batch.length;continue;}
+  if(isNetworkError(result.error)){
+   for(const r of batch){await idbPut("records",r);await queueChange("upsert",r);added++;}
+   continue;
+  }
+  // إذا رفضت الدفعة، نفحص كل رولة منفردة حتى لا تضيع بقية السجلات.
+  for(const r of batch){
+   const one=await db.from("inventory").insert(r);
+   if(!one.error){added++;continue;}
+   if(isNetworkError(one.error)){
+    await idbPut("records",r);await queueChange("upsert",r);added++;
+    const remaining=batch.slice(batch.indexOf(r)+1);
+    for(const rest of remaining){await idbPut("records",rest);await queueChange("upsert",rest);added++;}
+    break;
+   }
+   failed.push(r.serial_number+": "+one.error.message);
+  }
  }
  cancelImport();await loadInventory();
- msg("تمت إضافة "+added+" رولة. إذا كان الجهاز دون اتصال فستبقى في انتظار المزامنة.");
+ if(navigator.onLine)await syncNow();
+ if(failed.length){
+  msg("أُضيف/حُفظ "+added+" رولة. تعذر حفظ "+failed.length+" رولة: "+failed.slice(0,5).join(" | ")+(failed.length>5?" ...":""));
+ }else{
+  msg("تم حفظ "+added+" رولة بنجاح. إذا كان الجهاز دون اتصال فستبقى بانتظار المزامنة.");
+ }
 }
 async function restoreBackup(event){
  if(!isEditor()){msg("ليس لديك صلاحية استعادة البيانات");event.target.value="";return;}
