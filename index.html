@@ -496,7 +496,8 @@ async function readExcel(event){
    const statusText=textVal(cell(row,"status"));
    return {
     id:uuid(),organization_id:organizationId,serial_number:serial,
-    material:material||null,category:material||null,
+    // المادة مطلوبة في قاعدة البيانات؛ لا نرسل null إذا كان عمود الصنف فارغاً.
+    material:material||"غير محدد",category:material||"غير محدد",
     color:textVal(cell(row,"color"))||null,width,gsm:numOrNull(cell(row,"gsm")),weight,
     length,quantity:numOrNull(cell(row,"quantity")),note:notes.join(" - ")||null,
     status:reservedText||/reserved|مرص/i.test(statusText)?"reserved":"available",
@@ -510,12 +511,13 @@ async function readExcel(event){
    if(existing.has(r.serial_number)||seenFile.has(r.serial_number)){duplicates++;return;}
    seenFile.add(r.serial_number);validCount++;if(r.status==="reserved")reservedCount++;
   });
+  const missingMaterialCount=importRows.filter(r=>r.material==="غير محدد").length;
   const mapped=Object.entries(mapping).filter(([k,v])=>v).map(([k,v])=>k+" ← "+v).join("، ");
   document.getElementById("importPreview").classList.remove("hidden");
   document.getElementById("importPreview").innerHTML=`
    <h3>معاينة الاستيراد قبل الحفظ</h3>
    <div class="small">الأعمدة المطابقة: ${safe(mapped||"لم يتم العثور على أعمدة")}</div>
-   <div class="statusline">صفوف مقروءة: ${importRows.length} | صالح للإضافة: ${validCount} | مكررة/موجودة: ${duplicates} | رقم مفقود: ${missing} | مرصّدة: ${reservedCount}</div>
+   <div class="statusline">صفوف مقروءة: ${importRows.length} | صالح للإضافة: ${validCount} | مكررة/موجودة: ${duplicates} | رقم مفقود: ${missing} | مرصّدة: ${reservedCount} | نوع غير محدد: ${missingMaterialCount}</div>
    <div class="small">يُدمج القسم والصف في الملاحظة مثل a5/60. إذا كان الصف فارغاً يُحفظ القسم وحده. القياس غير الرقمي مثل 180/65 يُحفظ كاملاً في الملاحظة.</div>
    <div class="preview"><table><thead><tr><th>رقم الرولة</th><th>النوع</th><th>القياس</th><th>الغراماج</th><th>الوزن</th><th>ملاحظة</th></tr></thead>
    <tbody>${importRows.slice(0,15).map(r=>`<tr><td>${safe(r.serial_number)}</td><td>${safe(r.material)}</td><td>${safe([r.width,r.length].filter(v=>v!==null&&v!==undefined&&v!=="").join(" × ")||"")}</td><td>${safe(r.gsm)}</td><td>${safe(r.weight)}</td><td>${safe(r.note)}</td></tr>`).join("")}</tbody></table></div>
@@ -536,15 +538,26 @@ function parseMeasurement(v){return splitMeasurement(v)||{width:numOrNull(v),len
 function cancelImport(){importRows=[];document.getElementById("importPreview").classList.add("hidden");}
 async function confirmImport(){
  if(!isEditor()){msg("ليس لديك صلاحية الاستيراد");return;}
+ // فحص نهائي لكل سجل قبل إرساله: material وcategory مطلوبان في قاعدة البيانات.
+ const safeRows=importRows.map(source=>{
+  const material=String(source.material??source.category??"").trim()||"غير محدد";
+  const category=String(source.category??source.material??"").trim()||material;
+  return {...source,material,category};
+ });
  const seen=new Set(inventory.map(r=>String(r.serial_number).trim()));
- const valid=importRows.filter(r=>r.serial_number&&!seen.has(r.serial_number)&&seen.add(r.serial_number));
+ const valid=safeRows.filter(r=>String(r.serial_number??"").trim()&&!seen.has(String(r.serial_number).trim())&&seen.add(String(r.serial_number).trim()));
  if(!valid.length){msg("لا توجد صفوف صالحة للإضافة.");return;}
  if(!confirm("سيتم إضافة "+valid.length+" رولة غير موجودة فقط، دون استبدال أي سجل حالي. سيتم إنشاء نسخة احتياطية أولاً. متابعة؟"))return;
  backupJSON();
  let added=0,failed=[];
  const batchSize=30;
  for(let i=0;i<valid.length;i+=batchSize){
-  const batch=valid.slice(i,i+batchSize);
+  // إعادة ضمان الحقول المطلوبة في كل دفعة، حتى لا يصل null إلى Supabase.
+  const batch=valid.slice(i,i+batchSize).map(r=>({
+   ...r,
+   material:String(r.material??r.category??"").trim()||"غير محدد",
+   category:String(r.category??r.material??"").trim()||String(r.material??"").trim()||"غير محدد"
+  }));
   if(!navigator.onLine||!db){
    for(const r of batch){await idbPut("records",r);await queueChange("upsert",r);added++;}
    continue;
