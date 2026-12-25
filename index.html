@@ -37,16 +37,20 @@ th{background:#edf2f5}
 .filter-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .filter-buttons button{margin:3px 0}
 .filter-buttons button.active{background:#173b57;outline:2px solid #9bb7ca}
-/* ألوان الحقول: الأزرق لرقم الرولة واللون والكمية، والأخضر لفلاتر العرض والغراماج */
-#search{background-color:#dcecf8 !important;border:1px solid #a2c5df !important;color:#20384b !important}
-#search::placeholder{color:#4e6c82 !important;opacity:1}
-#serial,#color,#quantity{background-color:#d2e6f6 !important;border:1px solid #8fb8d8 !important;color:#203b52 !important}
-#serial::placeholder,#color::placeholder,#quantity::placeholder{color:#4a6880 !important;opacity:1}
-#widthFilter,#gsmFilter{background-color:#dcebd8 !important;border:1px solid #a8c79e !important;color:#263f2b !important}
-#widthFilter::placeholder,#gsmFilter::placeholder{color:#4f704d !important;opacity:1}
+/* ألوان حقول OSMAN */
+/* البحث العام */
+#search{background-color:#dceefa !important;border:1px solid #91bad8 !important;color:#20394d !important}
+#search::placeholder{color:#49677e !important;opacity:1}
+/* حقول إضافة الرولة: رقم الرولة واللون والكمية - أزرق أوضح */
+#serial,#color,#quantity{background-color:#cfe5f5 !important;border:1px solid #83b5d8 !important;color:#18364d !important}
+#serial::placeholder,#color::placeholder,#quantity::placeholder{color:#3f6078 !important;opacity:1}
+/* فلاتر العرض والغراماج - أخضر موحد */
+#widthFilter,#gsmFilter{background-color:#dcefd8 !important;border:1px solid #a8c99e !important;color:#263d25 !important}
+#widthFilter::placeholder,#gsmFilter::placeholder{color:#4f704a !important;opacity:1}
+/* القياس والغراماج والوزن في نموذج الإضافة */
 #measurement,#gsm,#weight{background-color:#f0eafa !important;border:1px solid #d0c0e5 !important;color:#302943 !important}
 #measurement::placeholder,#gsm::placeholder,#weight::placeholder{color:#6e6280 !important;opacity:1}
-#search:focus,#serial:focus,#color:focus,#quantity:focus,#widthFilter:focus,#gsmFilter:focus,#measurement:focus,#gsm:focus,#weight:focus{outline:2px solid #83acd0 !important;outline-offset:1px}
+#search:focus,#serial:focus,#color:focus,#quantity:focus,#widthFilter:focus,#gsmFilter:focus,#measurement:focus,#gsm:focus,#weight:focus{outline:2px solid #7fa9c7 !important;outline-offset:1px}
 @media(max-width:650px){.filter-grid,.filter-buttons{grid-template-columns:1fr}}
 .preview{max-height:300px;overflow:auto}
 .preview table{min-width:600px}
