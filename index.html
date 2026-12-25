@@ -37,14 +37,14 @@ th{background:#edf2f5}
 .filter-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 .filter-buttons button{margin:3px 0}
 .filter-buttons button.active{background:#173b57;outline:2px solid #9bb7ca}
-/* ألوان هادئة لحقول الإدخال والبحث */
-#search{background:#e8f3fb;border:1px solid #b8d5e8;color:#243746}
-#search::placeholder{color:#61798a;opacity:1}
-#widthFilter,#gsmFilter{background:#eaf5e9;border:1px solid #c6dfc3;color:#263b2b}
-#widthFilter::placeholder,#gsmFilter::placeholder{color:#687e68;opacity:1}
-#measurement,#gsm,#weight{background:#f2edfa;border:1px solid #d7cbea;color:#302943}
-#measurement::placeholder,#gsm::placeholder,#weight::placeholder{color:#766b88;opacity:1}
-#search:focus,#widthFilter:focus,#gsmFilter:focus,#measurement:focus,#gsm:focus,#weight:focus{outline:2px solid #9bbbd0;outline-offset:1px}
+/* ألوان باستيل واضحة - البحث بلون والفلاتر بلون موحد وحقول القياس بلون موحد */
+#search{background-color:#e5f2fb !important;border:1px solid #a9cfe8 !important;color:#243746 !important}
+#search::placeholder{color:#536f83 !important;opacity:1}
+#widthFilter,#gsmFilter{background-color:#eaf4e8 !important;border:1px solid #bed8b9 !important;color:#263b2b !important}
+#widthFilter::placeholder,#gsmFilter::placeholder{color:#5d765c !important;opacity:1}
+#measurement,#gsm,#weight{background-color:#f0eafa !important;border:1px solid #d0c0e5 !important;color:#302943 !important}
+#measurement::placeholder,#gsm::placeholder,#weight::placeholder{color:#6e6280 !important;opacity:1}
+#search:focus,#widthFilter:focus,#gsmFilter:focus,#measurement:focus,#gsm:focus,#weight:focus{outline:2px solid #9bbbd0 !important;outline-offset:1px}
 @media(max-width:650px){.filter-grid,.filter-buttons{grid-template-columns:1fr}}
 .preview{max-height:300px;overflow:auto}
 .preview table{min-width:600px}
