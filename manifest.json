@@ -1,10 +1,13 @@
 {
-  "name": "OSMAN",
+  "name": "OSMAN - إدارة المخزون",
   "short_name": "OSMAN",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#17365d",
+  "description": "إدارة مستودع الورق والرولات",
   "lang": "ar",
-  "dir": "rtl"
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#173b57",
+  "icons": []
 }
