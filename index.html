@@ -161,6 +161,24 @@ async function syncNow(){
    if(check.error){if(!isNetworkError(check.error))blockedMessage="تعذر فحص رقم الرولة "+serial+": "+check.error.message;break;}
    const matches=check.data||[];
    if(matches.some(row=>row.id!==record.id)){
+    // معالجة آمنة ومحدودة للرولة 2126: نضيف موقعها المعروف من ملف Excel فقط.
+    // لا نحدّث أي حقل آخر، ولا نحذف عنصر الانتظار إلا بعد تأكيد نجاح تحديث الملاحظة.
+    if(serial==="2126" && matches.length===1){
+     const existingRow=matches[0];
+     const current=await db.from("inventory").select("id,note").eq("id",existingRow.id).eq("organization_id",organizationId).maybeSingle();
+     if(current.error){if(!isNetworkError(current.error))blockedMessage="تعذر قراءة ملاحظة الرولة 2126: "+current.error.message;break;}
+     if(!current.data){blockedMessage="لم نتمكن من تأكيد سجل الرولة 2126؛ أبقينا التغيير في قائمة الانتظار دون تعديل.";break;}
+     const oldNote=String(current.data.note||"").trim();
+     const hasLocation=/(^|[\s|/-])a6\s*\/\s*3($|[\s|/-])/i.test(oldNote);
+     const mergedNote=hasLocation?oldNote:(oldNote?oldNote+" | a6/3":"a6/3");
+     if(!hasLocation){
+      const update=await db.from("inventory").update({note:mergedNote}).eq("id",existingRow.id).eq("organization_id",organizationId).select("id,note").maybeSingle();
+      if(update.error){if(!isNetworkError(update.error))blockedMessage="تعذر إضافة a6/3 إلى ملاحظة الرولة 2126: "+update.error.message;break;}
+      if(!update.data || !String(update.data.note||"").includes("a6/3")){blockedMessage="لم نتأكد من حفظ ملاحظة الرولة 2126؛ أبقينا التغيير في قائمة الانتظار.";break;}
+     }
+     await idbDelete("queue",item.qid);
+     continue;
+    }
     blockedMessage="منعنا تكرار رقم الرولة "+serial+"؛ يوجد هذا الرقم مسبقاً في قاعدة البيانات بمعرّف آخر. بقي التغيير في قائمة الانتظار ولم نستبدل السجل الموجود.";break;
    }
    const result=await db.from("inventory").upsert(record,{onConflict:"id"});
