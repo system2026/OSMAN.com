@@ -1,128 +1,96 @@
+'use strict';
 
-/* OSMAN Offline Service Worker v4 */
-const CACHE_NAME = "osman-v4";
-
-const APP_SHELL = [
-  "./",
-  "./index.html",
-  "./manifest.json"
+const CACHE_NAME = 'osman-shell-v3';
+const CORE = [
+  './',
+  './index.html',
+  './manifest.json',
+  './service-worker.js'
 ];
 
-const CDN_FILES = [
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
-  "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
-];
-
-const absolute = (path) =>
-  new URL(path, self.registration.scope).href;
-
-self.addEventListener("install", (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-
-    for (const path of APP_SHELL) {
-      const url = absolute(path);
-      try {
-        const response = await fetch(url, { cache: "reload" });
-        if (response.ok) {
-          await cache.put(url, response.clone());
-        }
-      } catch (_) {}
-    }
-
-    for (const url of CDN_FILES) {
-      try {
-        const response = await fetch(url);
-        if (response.ok) {
-          await cache.put(url, response.clone());
-        }
-      } catch (_) {}
-    }
-
-    await self.skipWaiting();
-  })());
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(CORE))
+      .then(() => self.skipWaiting())
+  );
 });
 
-self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-
-    await Promise.all(
-      keys
-        .filter(key =>
-          key.startsWith("osman-") &&
-          key !== CACHE_NAME
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys =>
+        Promise.all(
+          keys
+            .filter(key =>
+              key.startsWith('osman-shell-') &&
+              key !== CACHE_NAME
+            )
+            .map(key => caches.delete(key))
         )
-        .map(key => caches.delete(key))
-    );
-
-    await self.clients.claim();
-  })());
+      )
+      .then(() => self.clients.claim())
+  );
 });
 
-self.addEventListener("fetch", (event) => {
-  const request = event.request;
+self.addEventListener('fetch', event => {
+  const req = event.request;
 
-  if (request.method !== "GET") return;
+  if (req.method !== 'GET') return;
 
-  const url = new URL(request.url);
-  const sameOrigin = url.origin === self.location.origin;
-  const isCDN = url.hostname === "cdn.jsdelivr.net";
+  const url = new URL(req.url);
 
-  if (!sameOrigin && !isCDN) return;
-
-  if (sameOrigin && request.mode === "navigate") {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-
-      try {
-        const response = await fetch(request);
-
-        if (response && response.ok) {
-          await cache.put(
-            absolute("./index.html"),
-            response.clone()
-          );
-          return response;
-        }
-      } catch (_) {}
-
-      return (
-        await cache.match(request) ||
-        await cache.match(absolute("./index.html")) ||
-        new Response("OSMAN غير متاح على هذا الجهاز بعد.", {
-          status: 503,
-          headers: {
-            "Content-Type": "text/plain; charset=utf-8"
-          }
-        })
+  if (url.origin !== self.location.origin) {
+    if (/cdn\.jsdelivr\.net/.test(url.hostname)) {
+      event.respondWith(
+        caches.match(req).then(hit =>
+          hit ||
+          fetch(req).then(res => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME)
+                .then(c => c.put(req, copy));
+            }
+            return res;
+          }).catch(() => hit || Response.error())
+        )
       );
-    })());
-
+    }
     return;
   }
 
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const saved = await cache.match(request);
-
-    if (saved) return saved;
-
-    try {
-      const response = await fetch(request);
-
-      if (response && response.ok) {
-        await cache.put(request, response.clone());
-      }
-
-      return response;
-    } catch (_) {
-      return new Response("المورد غير محفوظ على هذا الجهاز.", {
-        status: 503,
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8"
+  if (
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/')
+  ) {
+    event.respondWith(
+      fetch(req).then(res => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME)
+            .then(c => c.put('./index.html', copy));
         }
-      });
-    }
-  })());
+        return res;
+      }).catch(() =>
+        caches.match('./index.html')
+          .then(hit => hit || caches.match('./'))
+      )
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(req).then(hit =>
+      hit ||
+      fetch(req).then(res => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME)
+            .then(c => c.put(req, copy));
+        }
+        return res;
+      }).catch(() => hit || Response.error())
+    )
+  );
 });
